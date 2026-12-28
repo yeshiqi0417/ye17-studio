@@ -27,3 +27,9 @@
 .modal:has(.cmp){width:min(880px,100%)}
 .cmp .tbl th{white-space:normal;min-width:76px}
 .cmp .tbl td{min-width:150px}
+
+.links .morebtn{display:inline-flex;align-items:center;gap:3px;border-radius:0;border-bottom:2px solid transparent}
+.links .morebtn svg{opacity:.7}
+.navmore{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}
+.navmore button{justify-content:flex-start}
+@media(max-width:520px){.navmore{grid-template-columns:1fr}}
