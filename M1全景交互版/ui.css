@@ -33,3 +33,5 @@
 .navmore{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}
 .navmore button{justify-content:flex-start}
 @media(max-width:520px){.navmore{grid-template-columns:1fr}}
+
+.shot{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:8px;background:#eef3ef;color:#53615b;font-size:12px}
