@@ -1,0 +1,263 @@
+.ysnav,
+.ysidentity,
+.ysdims,
+.ysorigin,
+.ysentry {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ysnav,
+.ysentry {
+  padding: 11px 16px;
+  background: white;
+  border: 1px solid var(--bd);
+  border-radius: 14px;
+  margin-bottom: 20px;
+  overflow: auto;
+}
+.ysnav button,
+.ysdims button {
+  white-space: nowrap;
+  padding: 9px 12px;
+}
+.ysnav b {
+  font-size: 12px;
+  color: #6e9a87;
+}
+.ysnav > svg {
+  color: #97a99c;
+  width: 15px;
+}
+.ysgrid {
+  display: grid;
+  grid-template-columns: 32% minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.ys select,
+.ys textarea {
+  border: 1px solid #dbe5df;
+  border-radius: 9px;
+  padding: 10px;
+  font: inherit;
+  color: inherit;
+  background: white;
+  width: 100%;
+  margin: 12px 0;
+  outline-color: #6da88b;
+}
+.ys textarea {
+  display: block;
+  resize: vertical;
+  min-height: 69px;
+}
+.yscover {
+  display: block;
+  width: 100%;
+  max-height: 360px;
+  object-fit: contain;
+}
+.ysdims {
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.ysdims button {
+  font-size: 13px;
+  gap: 5px;
+  padding: 8px;
+}
+.ysdims svg {
+  width: 16px;
+}
+.ysfact {
+  border-radius: 14px;
+  background: #f5f8f4;
+  padding: 23px;
+  margin: 18px 0;
+}
+.ysfact blockquote,
+.ysmotion {
+  background: #fff;
+  border-left: 3px solid #5b977d;
+  margin: 20px 0;
+  padding: 18px;
+  color: #285746;
+  font-size: 16px;
+}
+.ysfact .prime {
+  color: white;
+}
+.ysmotion {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.ysmotion img {
+  width: 85px;
+  border-radius: 50%;
+}
+.ysmotion p {
+  font-size: 12px;
+  margin: 6px 0 0;
+}
+.ysmotion mark {
+  position: relative;
+  background: none;
+  color: #a15c11;
+  padding: 4px;
+}
+.ysmotion mark:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid #f9a345;
+  border-radius: 7px;
+  animation: yeRing 2.4s both;
+}
+@keyframes yeRing {
+  0% {
+    clip-path: inset(0 100% 0 0);
+  }
+  13%,
+  87% {
+    clip-path: inset(0);
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.ysmini {
+  background: #edf5f0;
+  color: #22654b;
+  font-size: 12px;
+  margin: 12px 6px 0 0;
+}
+.ysprofile {
+  position: sticky;
+  top: 10px;
+}
+.ysprofile > img {
+  width: 56%;
+  display: block;
+  margin: auto auto 14px;
+}
+.ysedit,
+.ysidentity {
+  margin-bottom: 16px;
+}
+.ysprofile article {
+  padding: 10px;
+}
+.ysprofile p {
+  margin: 6px 0;
+}
+.ysidentity > img {
+  width: 72px;
+  border-radius: 50%;
+}
+.ysidentity p {
+  margin: 4px 0;
+}
+.ysassets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.ysassets section {
+  display: flex;
+  flex-direction: column;
+}
+.ysassets h3 {
+  margin-top: 20px;
+}
+.ysorigin {
+  margin-top: auto;
+  text-align: left;
+  background: #f7f9f6;
+  justify-content: flex-start;
+  font-size: 13px;
+}
+.ysorigin img {
+  width: 38px;
+  border-radius: 6px;
+}
+.ysorigin small {
+  display: block;
+}
+.ysassets select {
+  width: auto;
+  font-size: 12px;
+}
+.yslog {
+  padding: 15px;
+}
+.ysentry {
+  background: #edf5f0;
+  color: #215c46;
+  flex-wrap: wrap;
+}
+.ysentry p {
+  margin: 2px 0;
+  font-size: 13px;
+}
+.ysentry > svg {
+  width: 24px;
+  height: 24px;
+}
+.ysentry .prime {
+  margin-left: auto;
+}
+.ysedit .row,
+.ysidentity {
+  flex-wrap: wrap;
+}
+@media (max-width: 1080px) {
+  .ysassets {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ysgrid {
+    grid-template-columns: 30% minmax(0, 1fr);
+  }
+  .ysfact {
+    padding: 12px;
+  }
+}
+@media (max-width: 800px) {
+  .ysgrid,
+  .ysassets {
+    grid-template-columns: 1fr;
+  }
+  .ysprofile {
+    position: static;
+  }
+  .yscover {
+    max-height: 180px;
+  }
+  .ysnav {
+    gap: 2px;
+    padding: 6px;
+  }
+  .ysnav button {
+    font-size: 12px;
+    padding: 6px;
+  }
+  .ysnav b,
+  .ysnav > svg {
+    display: none;
+  }
+  .ysmotion {
+    padding: 8px;
+    gap: 5px;
+  }
+  .ysmotion img {
+    width: 46px;
+  }
+  .ys .bar {
+    flex-wrap: wrap;
+  }
+  .ysprofile > img {
+    width: 100px;
+  }
+}

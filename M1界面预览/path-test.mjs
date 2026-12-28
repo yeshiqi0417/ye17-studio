@@ -1,0 +1,35 @@
+import {chromium} from 'playwright-core'
+import {pathToFileURL} from 'node:url'
+const b=await chromium.launch({channel:'chrome'}),p=await b.newPage({viewport:{width:1360,height:960}})
+p.on('pageerror',e=>console.log(e.message))
+p.setDefaultTimeout(2200)
+const click=async name=>p.getByText(name,{exact:true}).first().click()
+const bar=async i=>p.locator('.flowbar button').nth(i).click()
+const snap=async name=>{await p.locator(".toast").waitFor({state:"hidden",timeout:4000});await p.waitForTimeout(200);await p.screenshot({path:name+'.jpg',quality:85})}
+await p.goto(pathToFileURL(process.cwd()+'/collect.html').href)
+await snap('采集')
+await p.locator('.splitbtn').first().click()
+await p.locator('.splitbtn').first().click()
+await click('观众想知道什么')
+await snap('拆解')
+await click('加入素材库')
+await click('继续采集');await click('找灵感')
+await p.locator('.splitbtn').nth(1).click()
+await p.locator('.splitbtn').nth(1).click()
+await click('加入素材库')
+await p.locator('.fside textarea').fill('讲给第一次做个人 IP 的人，先展示我的草图。')
+await snap('素材库')
+await click('生成选题')
+await p.locator('.fidea').nth(1).click()
+await snap('选题台')
+await click('确认选题，进入创作')
+await click('查看依据')
+console.log(await p.getByText('查看来源拆解').count())
+await click('查看来源拆解')
+await bar(2)
+await p.setViewportSize({width:390,height:844})
+console.log(await p.evaluate(()=>document.body.scrollWidth))
+await b.close()
+
+
+

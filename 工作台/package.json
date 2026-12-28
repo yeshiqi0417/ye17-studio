@@ -1,0 +1,17 @@
+{
+  "name": "creator-workbench-core",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build && node_modules\\node-win-x64\\bin\\node.exe --test dist/test/*.js",
+    "check": "npm run build && node_modules\\node-win-x64\\bin\\node.exe dist/src/cli.js"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "node-win-x64": "24.14.0",
+    "prettier": "3.5.3",
+    "typescript": "5.9.3"
+  }
+}

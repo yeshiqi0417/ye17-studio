@@ -1,0 +1,239 @@
+.flowbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: white;
+  border: 1px solid var(--bd);
+  border-radius: 14px;
+  margin-bottom: 22px;
+  padding: 10px 16px;
+  overflow: auto;
+}
+.flowbar > svg {
+  color: #aab4af;
+  width: 15px;
+}
+.flowbar button {
+  white-space: nowrap;
+  padding: 9px 16px;
+}
+.flowbar span {
+  font-size: 12px;
+  font-weight: 600;
+  color: #769585;
+}
+.flowbar small {
+  color: var(--g);
+}
+button:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+.splitbtn {
+  background: #edf5f0;
+  color: var(--g);
+  width: 100%;
+  margin: 4px 0;
+  font-weight: 600;
+}
+.gside .splitbtn {
+  margin-top: 12px;
+}
+.flcols {
+  display: grid;
+  grid-template-columns: minmax(0, 35%) minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+.flcols.reverse {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 36%);
+}
+.flcols > div {
+  min-width: 0;
+}
+.fl select,
+.fl textarea,
+.fl input {
+  background: white;
+  padding: 10px;
+  border: 1px solid #dce5dd;
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  border-radius: 9px;
+  outline-color: #72ad94;
+  margin: 12px 0;
+}
+.fl textarea {
+  resize: vertical;
+  min-height: 80px;
+}
+.fl textarea.long {
+  min-height: 152px;
+}
+.fl .fpart textarea {
+  background: transparent;
+  margin: 0;
+  min-height: 54px;
+  border: 0;
+  padding: 5px;
+  display: block;
+}
+.fphoto {
+  width: 100%;
+  max-height: 370px;
+  object-fit: contain;
+  border-radius: 12px;
+  display: block;
+}
+.fpart {
+  border: 1px solid var(--bd);
+  padding: 11px 14px;
+  border-radius: 12px;
+  margin: 15px 0;
+}
+.fpart select {
+  width: auto;
+  font-size: 12px;
+  padding: 5px;
+  margin: 0;
+}
+.fl .picked {
+  border-color: #81b29b;
+  background: #f1f8f4;
+}
+.fl .bar button:not(.prime) {
+  font-weight: 600;
+  color: #254336;
+}
+.fbox {
+  width: 18px;
+  height: 18px;
+  border: 1px solid #cdd8d1;
+  background: white;
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.picked .fbox {
+  color: white;
+  background: var(--g);
+  border-color: var(--g);
+}
+.fbox svg {
+  width: 15px;
+  height: 15px;
+}
+.frow,
+.fidea {
+  margin-bottom: 13px;
+}
+.fsel {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 15px;
+}
+.fsel img {
+  width: 52px;
+  border-radius: 6px;
+}
+.fsel p {
+  font-size: 15px;
+  margin: 4px 0;
+  color: #25382f;
+}
+.fl .flink {
+  display: flex;
+  justify-content: flex-start;
+  color: #4d7562;
+  font-size: 13px;
+  text-align: left;
+}
+.fside .prime {
+  width: 100%;
+  margin: 12px 0;
+}
+.fside p {
+  margin: 12px 0 0;
+}
+.fside h3 {
+  font-size: 15px;
+  margin-top: 18px;
+}
+.fside article {
+  margin: 12px 0;
+}
+.fside small,
+.fidea small {
+  color: var(--g);
+}
+.fidea {
+  display: block;
+  text-align: left;
+  width: 100%;
+}
+.fidea h3 {
+  margin: 8px 0;
+  font-size: 16px;
+}
+.fempty {
+  text-align: center;
+  padding: 65px 8px;
+}
+.fempty h2 {
+  margin: 14px 0;
+}
+.fl .bar .prime {
+  color: white;
+}
+.fl .panel {
+  overflow-wrap: anywhere;
+}
+.fl .frow {
+  padding: 14px 18px;
+}
+@media (max-width: 920px) {
+  .flcols,
+  .flcols.reverse {
+    grid-template-columns: 1fr;
+  }
+  .flowbar {
+    gap: 3px;
+    padding: 6px;
+  }
+  .flowbar button {
+    padding: 8px;
+  }
+  .fphoto {
+    max-height: 230px;
+  }
+}
+@media (max-width: 600px) {
+  .flowbar span,
+  .flowbar > svg,
+  .flowbar small,
+  .flowbar button > svg {
+    display: none;
+  }
+  .flowbar {
+    justify-content: space-between;
+  }
+  .flowbar button {
+    font-size: 12px;
+    padding: 7px 4px;
+  }
+  .fpart {
+    padding: 8px;
+  }
+  .fpart .bar {
+    gap: 0;
+  }
+  .fl .head {
+    gap: 4px;
+  }
+  .fl .fpart textarea {
+    height: 90px;
+  }
+}
