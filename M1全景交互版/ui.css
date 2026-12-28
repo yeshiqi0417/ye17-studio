@@ -23,3 +23,7 @@
 .step.on{border-color:#228658;color:var(--green);background:var(--pale)}
 .step.done{background:#f2f7f3}
 .ratio{aspect-ratio:3/4;background:#eef3ef;border-radius:12px;overflow:hidden;position:relative;display:flex;align-items:center;justify-content:center}
+
+.modal:has(.cmp){width:min(880px,100%)}
+.cmp .tbl th{white-space:normal;min-width:76px}
+.cmp .tbl td{min-width:150px}
