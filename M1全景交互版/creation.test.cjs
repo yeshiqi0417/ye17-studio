@@ -126,3 +126,18 @@ test('发布任务创建后修改平台文案会提示输入变化',()=>{
  assert.ok(!f.content().includes('作品输入已变化'))
  f.input('channelEdits',{1:{title:'修改后的标题',body:'说明'}});assert.ok(f.content().includes('作品输入已变化'))
 })
+test('预约处理后任务以确认后的稿件与意见入队，保留创建时快照',()=>{
+ const f=fixture();f.render(5);f.input('goal','原开头\n结尾');f.input('prewait',true);f.click('创建并开始')
+ const id=f.s.tasks[0].id,base=f.s.script;f.input('opinions',[{id:'one',step:23,scope:'开头',clean:'修改开头',raw:'修改开头',replacement:'新开头',status:'待确认',baseSnapshot:base,returnPage:23}]);f.render(22);f.click('确认并继续')
+ const task=f.s.tasks.find(t=>t.id===id);assert.equal(task.state,'待处理');assert.equal(task.inputSnapshot.script,'新开头\n结尾');assert.equal(task.inputSnapshot.opinions[0].clean,'修改开头');assert.equal(task.initialInputSnapshot.script,base)
+})
+
+test('直接继续或取消预约时只更新对应作品的等待任务',()=>{
+ for(const action of ['直接继续','取消预约']){
+  const f=fixture();f.render(5);f.input('goal','第一条');f.input('prewait',true);f.click('创建并开始');const first=f.s.tasks[0].id
+  f.render(5);f.input('goal','第二条');f.input('prewait',true);f.click('创建并开始');const second=f.s.tasks[0].id
+  f.input('context',{...f.s.context,angle:'预约中补充'});f.render(22);f.click(action)
+  const a=f.s.tasks.find(t=>t.id===first),b=f.s.tasks.find(t=>t.id===second)
+  assert.equal(a.state,'等我确认');assert.equal(b.state,'待处理');assert.equal(b.inputSnapshot.context.angle,'预约中补充');assert.equal(b.initialInputSnapshot.context.angle,'')
+ }
+})

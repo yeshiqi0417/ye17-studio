@@ -11,7 +11,7 @@ const valid=(targeted?base.slice(o.offset,o.offset+o.quote.length)===o.quote:unc
 const span=scope==='开头'?spans[0]:scope==='结尾'?spans.at(-1):null
 const preview=targeted?base.slice(0,o.offset)+replacement+base.slice(o.offset+o.quote.length):span?base.slice(0,span.index)+replacement+base.slice(span.index+span[0].length):replacement
 const related=direct&&replacement.trim()?s.opinions.filter(x=>x.id!==o?.id&&x.status==='已应用'&&x.step===at&&x.scope===scope&&(!targeted||x.offset===o.offset&&x.quote===o.quote)):[]
-const releaseWaiting=()=>s.tasks.map(t=>t.workId===s.workIds[s.work]&&t.waitForInput&&t.state==='等我确认'&&t.sourcePage===(s.awaiting||s.returnTo||23)?{...t,state:'待处理',waitForInput:false}:t)
+const releaseWaiting=(updates={})=>s.tasks.map(t=>t.workId===s.workIds[s.work]&&t.waitForInput&&t.state==='等我确认'&&t.sourcePage===(s.awaiting||s.returnTo||23)?{...t,state:'待处理',waitForInput:false,initialInputSnapshot:t.initialInputSnapshot||t.inputSnapshot,inputSnapshot:taskInput({...s,...updates}),inputVersion:'预约处理后的作品输入 · 演示'}:t)
 const fulfillsWait=!!(s.wait&&o&&at===s.awaiting&&(at!==23||(s.waitContext?.targetKind==='思路')===(o.targetKind==='思路'))&&(at!==25||!s.waitContext?.coverPanel||s.waitContext.coverPanel===(o.coverPanel||'设计'))&&(at!==28||s.waitContext?.relPlat===undefined||s.waitContext.relPlat===(o.relPlat??0))&&!(s.waitContext?.returnPage===20&&o.returnPage===20&&s.waitContext.returnView!==o.returnView))
 function apply(replacePrevious=false){
  if(!valid&&replacement.trim())return toast('原文已变化，请重新提交或清空替换文字');if(!o.clean.trim())return toast('不能应用空意见')
@@ -22,7 +22,7 @@ function apply(replacePrevious=false){
  if(direct&&at===24&&replacement.trim()&&!moveVoice({...s,voiceLocks:newLocks},preview,voiceSpan))return toast('修改涉及口播锁句，请先解锁')
  const next=s.opinions.map(x=>x.id===o.id?{...o,status:'已应用',replacement,impact}:replacePrevious&&related.includes(x)?{...x,status:'已替代'}:x)
  const draft=direct&&replacement.trim()?{[at===24?'voice':'script']:preview,voiceCard:false,scriptHistory:[...list('scriptHistory'),{step:at,text:base}]}:{}
- returnIntent(o,{...draft,voiceSpan,...(direct?{[lockKey]:newLocks}:{}),opinions:next,wait:s.wait&&!fulfillsWait,awaiting:fulfillsWait?null:s.awaiting,...(fulfillsWait?{waitContext:null}:{}),instruction:o.clean,impact,...(fulfillsWait?{tasks:releaseWaiting()}:{})})
+ returnIntent(o,{...draft,voiceSpan,...(direct?{[lockKey]:newLocks}:{}),opinions:next,wait:s.wait&&!fulfillsWait,awaiting:fulfillsWait?null:s.awaiting,...(fulfillsWait?{waitContext:null}:{}),instruction:o.clean,impact,...(fulfillsWait?{tasks:releaseWaiting({...draft,...(direct?{[lockKey]:newLocks}:{}),opinions:next})}:{})})
  toast(replacement.trim()?'已更新指定范围，其余保留':'已带入本步要求，未自动改写原文')
 }
 return <>{title('意见与变更预览','核对原话、影响范围与要保留的内容。',actions(b('返回作品',20),main('跟总管说',()=>go(21,{chatMode:1,returnTo:s.awaiting||s.returnTo||23,...(s.wait?{intentContext:s.waitContext}:{})}),'Mic')))}
