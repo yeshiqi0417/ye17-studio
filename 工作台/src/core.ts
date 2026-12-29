@@ -168,7 +168,7 @@ export function dispatch(
   workId: string,
   id: string,
   skill: Binding,
-  executor: "manual" | "fixture" | "harness" = "manual",
+  executor: "manual" | "fixture" | "harness" | "workbuddy" = "manual",
 ) {
   return tx(s, () => {
     const w = work(s, workId);

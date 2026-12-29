@@ -26,6 +26,7 @@ import {
   authorizeExternal,
 } from "../src/core.js";
 import { runHarnessTask } from "../src/harness.js";
+import { runWorkBuddyTask, parseResultEvent } from "../src/workbuddy.js";
 import { skill, note, image, receipt } from "../fixtures/sample.js";
 import {
   selectSkill,
@@ -258,4 +259,24 @@ run("H01 Harness 任务需外发授权，未授权不启动执行端", (s, w) =>
   assert.throws(() => runHarnessTask(s, "h"), /未开启外发授权/);
   assert.equal(authorizeExternal(s, w, true), true);
   assert.equal(work(s, w).allowExternal, true);
+});
+run("H02 WorkBuddy 任务记录执行器，未授权同样拒绝启动", (s, w) => {
+  dispatch(s, w, "wb", skill, "workbuddy");
+  assert.equal(job(s, "wb").task.executor, "workbuddy");
+  assert.throws(() => runWorkBuddyTask(s, "wb"), /未开启外发授权/);
+});
+run("H03 WorkBuddy 回读按 result 事件判断，不看退出码", () => {
+  const ok = parseResultEvent(
+    JSON.stringify([
+      { type: "system" },
+      { type: "result", is_error: false, result: "内容", session_id: "s1", num_turns: 2 },
+    ]),
+  );
+  assert.equal(ok.text, "内容");
+  assert.equal(ok.sessionId, "s1");
+  assert.throws(
+    () => parseResultEvent(JSON.stringify([{ type: "result", is_error: true, result: "" }])),
+    /未成功完成/,
+  );
+  assert.throws(() => parseResultEvent("Authentication required"), /没有返回事件/);
 });

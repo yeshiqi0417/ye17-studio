@@ -28,3 +28,14 @@ M0 只验证结构和本地规则。未测试真实上传、断电损坏、模�
 - 封面：当前为适配层生成的 1200×675 占位 PNG，仅用于跑通流程；真实封面待接封面 Skill 后替换。
 - 跑一条真实任务：`npm.cmd run harness:demo`（默认在系统临时目录建独立工作区，不碰个人工作区；可加 `--root <目录>` 指定位置）。演示只读取可公开的原稿文本，走完派单 → Harness 执行 → 采集成版本 → 待验收。
 - 相关环境变量：`YE17_DSH_BIN` 可覆盖 `dsh.cmd` 路径，`YE17_DSH_PATCH` 可覆盖补丁路径；`NODE_TLS_REJECT_UNAUTHORIZED` 在子进程环境中被移除。
+
+## 真实执行器（WorkBuddy CLI）
+
+`src/workbuddy.ts` 是第二个真实执行器，共用 `src/executor.ts` 的提示词、交付校验、占位封面与回执逻辑：
+
+- 调用：用独立 Node 22 启动官方 CLI `@tencent-ai/codebuddy-code`，参数 `-p <任务> --tools "" --output-format json`；任务文本直接作为参数传入，清空宿主继承的 `CODEBUDDY_*` 环境变量，不携带外部凭据。
+- 回读：解析 stdout 的事件数组，取 `type === "result"` 项；认证失败和成功退出码都是 0，因此只认 `is_error === false` 且 `result` 非空，失败时报错会带上 stderr 片段（含未登录提示）。
+- 权限：`--tools ""` 禁用全部工具，只做纯文本生成；写文件仍由本机适配层完成。外发同样需要 `authorizeExternal`。
+- 封面：目前同样为占位 PNG。
+- 跑一条真实任务：`npm.cmd run workbuddy:demo`（可用 `--root <目录>` 指定位置）。前提是本机官方 CLI 已登录（配置页“授权登录”或终端 `/login`）；未登录时会直接报“尚未登录”。
+- 环境变量：`YE17_WB_NODE`、`YE17_WB_CLI` 可覆盖 Node 22 与 CLI 路径。

@@ -3,4 +3,4 @@ dist/
 *.sqlite*
 .env*
 *.log
-.demo-workspace/
+.demo-workspace*/
