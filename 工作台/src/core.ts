@@ -96,6 +96,17 @@ export function create(
   });
   return id;
 }
+// 外发授权：由本人显式开启后，执行端才允许把作品内容发给外部模型
+export function authorizeExternal(s: Space, id: string, allow = true) {
+  return tx(s, () => {
+    const w = work(s, id);
+    w.allowExternal = allow;
+    save(s, w);
+    event(s, id, "外发授权", { allow });
+    return w.allowExternal;
+  });
+}
+
 export function intent(s: Space, id: string, item: Intent) {
   return tx(s, () => {
     const w = work(s, id),
@@ -152,7 +163,13 @@ function move(s: Space, id: string, next: State) {
 }
 export const folder = (s: Space, id: string) =>
   join(s.root, ".local", "tasks", key(id));
-export function dispatch(s: Space, workId: string, id: string, skill: Binding) {
+export function dispatch(
+  s: Space,
+  workId: string,
+  id: string,
+  skill: Binding,
+  executor: "manual" | "fixture" | "harness" = "manual",
+) {
   return tx(s, () => {
     const w = work(s, workId);
     if (s.db.prepare("SELECT id FROM tasks WHERE id=?").get(key(id))) {
@@ -182,7 +199,7 @@ export function dispatch(s: Space, workId: string, id: string, skill: Binding) {
       inputHash,
       revision: w.revision,
       attempt,
-      executor: "manual",
+      executor,
       budgetFen: 0,
       skill,
       required: l2,

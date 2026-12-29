@@ -17,3 +17,14 @@ Windows x64 本地开发骨架。独立产品仓库、空白个人工作区、�
 - [虚构任务回执](fixtures/sample.ts)和[自动化验收](test/core.ts)
 
 M0 只验证结构和本地规则。未测试真实上传、断电损坏、模型质量或外部发布助手。M1 先接一条真实作品，验证执行器、媒体、个人意见、实际封面和发布材料，保持手动终审。
+
+## 真实执行器（DeepSeek Harness）
+
+`src/harness.ts` 是第一个真实执行器适配层，已接入 headless 路径：
+
+- 调用：`dsh.cmd --profile headless --patch executors/harness-patch.yml --permission-mode read-only --json -`，任务文本走 stdin，只回读 `final` 事件；不依赖退出码。
+- 权限：执行端只读，不写工作区；产物由本机适配层写入 `.local/tasks/<id>/out/`、`result.json`、`log.md`。
+- 外发前提：作品必须先调用 `authorizeExternal(s, workId, true)` 显式授权，否则拒绝启动执行端。
+- 封面：当前为适配层生成的 1200×675 占位 PNG，仅用于跑通流程；真实封面待接封面 Skill 后替换。
+- 跑一条真实任务：`npm.cmd run harness:demo`（默认在系统临时目录建独立工作区，不碰个人工作区；可加 `--root <目录>` 指定位置）。演示只读取可公开的原稿文本，走完派单 → Harness 执行 → 采集成版本 → 待验收。
+- 相关环境变量：`YE17_DSH_BIN` 可覆盖 `dsh.cmd` 路径，`YE17_DSH_PATCH` 可覆盖补丁路径；`NODE_TLS_REJECT_UNAUTHORIZED` 在子进程环境中被移除。

@@ -23,7 +23,9 @@ import {
   review,
   intent,
   folder,
+  authorizeExternal,
 } from "../src/core.js";
+import { runHarnessTask } from "../src/harness.js";
 import { skill, note, image, receipt } from "../fixtures/sample.js";
 import {
   selectSkill,
@@ -248,4 +250,12 @@ run("验收后改动历史文件，禁止定稿", (s, w) => {
     "改动",
   );
   assert.throws(() => confirm(s, w, v), /版本已被修改/);
+});
+run("H01 Harness 任务需外发授权，未授权不启动执行端", (s, w) => {
+  assert.equal(work(s, w).allowExternal, false);
+  dispatch(s, w, "h", skill, "harness");
+  assert.equal(job(s, "h").task.executor, "harness");
+  assert.throws(() => runHarnessTask(s, "h"), /未开启外发授权/);
+  assert.equal(authorizeExternal(s, w, true), true);
+  assert.equal(work(s, w).allowExternal, true);
 });

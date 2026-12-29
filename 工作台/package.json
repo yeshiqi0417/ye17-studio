@@ -6,7 +6,8 @@
   "scripts": {
     "build": "tsc",
     "test": "npm run build && node_modules\\node-win-x64\\bin\\node.exe --test dist/test/*.js",
-    "check": "npm run build && node_modules\\node-win-x64\\bin\\node.exe dist/src/cli.js"
+    "check": "npm run build && node_modules\\node-win-x64\\bin\\node.exe dist/src/cli.js",
+    "harness:demo": "npm run build && node_modules\\node-win-x64\\bin\\node.exe dist/src/harness-demo.js"
   },
   "devDependencies": {
     "@types/node": "24.10.1",

@@ -1,0 +1,7 @@
+# Headless 执行端补丁：启用本机已有凭据插件（不写入全局配置）
+- id: credentials
+  disabled: false
+- id: authorization
+  disabled: false
+- id: deepseek-account
+  disabled: false
