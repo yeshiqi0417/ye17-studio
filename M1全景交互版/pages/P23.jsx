@@ -1,8 +1,52 @@
-const w2=s.works[s.work]||startTitle,def=s.script||'不露脸，也能被记住吗？\n\n先说结论：让人记住你，不靠脸，靠一个稳定的记忆点。\n\n第一步，先立住一个记忆点；第二步，定主色与辅助色；第三步，才是风格。',text=def,chars=text.replace(/\s/g,'').length,secs=Math.max(1,Math.round(chars/4.2)),locks=s.locks||['先说结论：让人记住你，不靠脸，靠一个稳定的记忆点。'];
-return <>{title('思路与内容稿','保留本人原稿；修改正文不覆盖原始输入，标题与画面承诺能反查正文与证据。',actions(b('返回作品',20,'','ChevronLeft'),b('下一步：口播',24,'soft','AudioLines')))}
-<div className="split"><div className="stack">{box('段落',<div className="stack">{[['1','开头 · 给结果', '不露脸，也能被记住吗？'],['2','结论 · 锁句','先说结论：让人记住你，不靠脸，靠一个稳定的记忆点。'],['3','方法 · 三步','第一步，先立住一个记忆点；第二步，定主色与辅助色；第三步，才是风格。']].map(([n,k,v])=>row(n+'　'+k,v,b('定位',()=>toast('定位到第 '+n+' 段'),'bare')))}</div>)}
-{box('内容稿',<div className="stack"><div className="actions">{tag('字数 '+chars),tag('预计 '+Math.floor(secs/60)+' 分 '+(secs%60)+' 秒'),tag(s.savedAt?'已保存 '+s.savedAt:'已自动保存')}</div><div className="editor"><textarea aria-label="内容稿正文" value={text} onChange={e=>set({script:e.target.value})}/></div>{s.diffShow&&<div className="two"><div className="callout"><strong>改前</strong>{'\n'}先说结论：让人记住你，不靠脸，靠一个稳定的记忆点。</div><div className="callout"><strong>改后</strong>{'\n'}不露脸，也能被记住吗？先说结论：记住一个人，不靠脸，靠一个稳定的记忆点。</div></div>}{actions(b('只润色',()=>progress('只润色选区',()=>toast('已生成候选，不覆盖原稿')),'','WandSparkles'),b('按原意重组',()=>progress('按原意重组',()=>toast('已生成重组候选')),'bare','Workflow'),b('重写选区',()=>toast('先选中正文再点重写（预览）'),'bare','SquarePen'),b('锁定原句',()=>{set({locks:[...new Set([...locks,text.split('\n').filter(Boolean)[1]||text.slice(0,20)])]});toast('已锁定当前结论句')},'bare','LockKeyhole'),b('审阅差异',()=>set({diffShow:!s.diffShow}),'bare','Eye'),b('另存候选',()=>{set({savedAt:'刚刚',versions:[...list('versions'),'内容稿候选']});toast('已另存候选 v4')},'bare','Copy'))}</div>)}
-</div><div className="stack">{box('依据与引用',<div className="stack">{row('个人经历 · 角色设计','本人讲述 · 已归档','', 'Mic')}{row('事实来源 · 低饱和配色','素材库 · 00:08','', 'Bookmark')}{row('待核实 · 平均句长 18 字','缺逐句统计，不写成结论',tag('待核实','amber'))}<small>缺证据用待核实标记，禁止填造案例；引用标记可点回来源。</small></div>)}
-{box('选题与前序',<div className="stack">{row(s.goal||'不露脸，怎么让人记住你的 IP？','选题台 · 已确认',b('查看',15,'bare'),'Lightbulb')}{row('素材 3 条','开头先给结果 / 低饱和底色 / 三步法',b('查看',14,'bare'),'Boxes')}</div>)}
-{box('文风与意见',<div className="stack">{row('表达画像 v3','每段开头用一个短问题',b('看规则',19,'bare'),'Signature')}{row('本次意见','保留开头第三句，其余顺句',b('去意见页',22,'bare'),'MessageSquare')}<small>正文编辑冲突时提供保留两版或对照合并；修改正文不覆盖原始口述。</small></div>)}
-{box('下一步',<div className="stack">{actions(main('采用内容稿',()=>{set({stage:'口播',script:text});go(24)},'Check'),b('标题可并行',25,'bare','Image'))}</div>)}</div></div></>
+const text=s.script??'',lens=text.replace(/\s/g,'').length
+const parts=[...text.matchAll(/[^\n]+/g)].filter(x=>x[0].trim())
+const [a,z]=s.scriptRange||[0,0],part=text.slice(a,z),active=parts.findLastIndex(m=>m.index<=a)
+const focus=!!s.writing,collapsed=s.outlineClosed
+const remember=()=>[...list('scriptHistory'),{step:23,text}]
+const replace=v=>{
+ if(s.locks.some(x=>!v.includes(x))||!moveLockedRanges(text,v,s.lockRanges||[]))return toast('改动包含锁定的原句，请先解锁')
+ if(v!==text)set({script:v,scriptHistory:remember(),scriptRange:[0,0],savedAt:'刚刚'})
+}
+const selectRange=(start,end)=>{
+ const el=document.querySelector('.manuscript')
+ el.focus({preventScroll:true})
+ el.setSelectionRange(start,end)
+ const mirror=document.createElement('div'),style=getComputedStyle(el)
+ Object.assign(mirror.style,{position:'absolute',visibility:'hidden',font:style.font,lineHeight:style.lineHeight,whiteSpace:'pre-wrap',overflowWrap:'anywhere',width:el.clientWidth+'px'})
+ mirror.textContent=text.slice(0,start)+'\u200b'
+ document.body.appendChild(mirror)
+ el.scrollTop=Math.max(0,mirror.offsetHeight-70)
+ mirror.remove()
+ set({scriptRange:[start,end]})
+}
+const expressive=rules.filter(r=>[0,3].includes(r.idx))
+const intro=expressive.some(r=>r.idx===0)?'你第一眼注意到的是什么？':'先看看最后的效果。'
+const suggestion=<section className="proposal"><header><strong>AI 修改建议</strong>{tag('模拟','gray')}</header>
+<small>{expressive.length?'开场模板示意 · 未根据自定义规则自动生成':'试试先展示结果，再讲做法'}</small>
+{expressive.map(r=><small key={r.id}>本作规则 · {r.text}</small>)}
+<p>{intro}</p>{b(text.startsWith(intro)?'已采用':expressive.length?'采用试写开场':'用作开场',()=>replace(intro+'\n\n'+text),'soft','Plus',text.startsWith(intro))}</section>
+const history=list('scriptHistory').filter(x=>x.step===23)
+const review=()=>info('审阅差异',<div className="stack"><strong>原稿</strong><p>{s.original}</p><strong>当前内容稿</strong><p>{text}</p>{history.map((x,i)=>row('候选 '+(i+1),x.text,b('恢复',()=>{close();replace(x.text)})))}</div>)
+const selection=!!part.trim()
+return <div className={'writing'+(focus?' immersive':'')+(collapsed?' folded':'')}>
+<header className="studioHead">{!focus&&ic('ChevronLeft',20,'返回作品')}<h1>{w}</h1>
+{actions(focus&&b('跟总管说',()=>go(21,{returnTo:23,chatMode:1}),'soft','MessageSquare'),b(focus?'退出专注':'专注写作',()=>set({writing:!focus}),'bare',focus?'X':'Maximize2'),!focus&&main('采用内容稿',()=>go(24,{stage:'口播',...(s.voice===undefined?{voice:text}:{})}),'Check',!lens||s.wait&&[23,24].includes(s.awaiting||23)))}</header>
+<div className="studioGrid">
+{!collapsed&&!focus&&<div className="chapter outline"><header><strong>段落目录</strong>{ic('PanelLeft',()=>set({outlineClosed:true}),'收起目录')}</header>
+{parts.map((m,i)=><button key={i} className={i===active?'soft':'bare'} onClick={()=>selectRange(m.index,m.index+m[0].length)}><em>{String(i+1).padStart(2,'0')}</em><span>{m[0]}</span></button>)}
+{!parts.length&&<small>换行后自动分段</small>}</div>}
+<section className="desk paper">
+<header>{actions(collapsed&&!focus&&ic('PanelLeft',()=>set({outlineClosed:false}),'展开目录'),<strong>内容稿</strong>,tag(lens+' 字 · 约 '+Math.ceil(lens/4.2)+' 秒','gray'))}
+{actions(b('审阅差异',review,'bare','History'),b('另存候选',()=>{set({scriptHistory:remember(),versions:[...s.versions,'内容稿 · '+lens+' 字']});toast('已保存本次候选')},'bare','Copy'))}</header>
+<div className={'textTools actions'+(selection?' selecting':'')} onMouseDown={e=>e.preventDefault()}>
+{b('重写选区',()=>ask('重写选区','只替换选中的文字',v=>replace(text.slice(0,a)+v+text.slice(z)),part),'bare','SquarePen',!selection)}
+{b('锁定原句',()=>set({locks:[...s.locks,part],lockRanges:[...(s.lockRanges||[]),{text:part,start:a,end:z}]}),'bare','LockKeyhole',!selection||s.locks.includes(part))}
+{b('补充意见',()=>ask('给选区补充意见','选中「'+part+'」',v=>{addOpinion(v,23,{scope:'选区',quote:part,offset:a});set({writing:false});toast('意见已送达，请在总管栏查看变更预览')},'','发送'),'bare','MessageSquare',!selection)}
+{selection&&<small>已选 {part.length} 字</small>}
+</div>
+{instructions.filter(o=>o.step===23).map(o=><div key={o.id} className="notice">已确认要求 · {o.clean}</div>)}
+<div className="draft"><textarea className="manuscript" aria-label="内容稿正文" placeholder="从第一句话开始…" value={text} onChange={e=>editScript(e.target.value)} onSelect={e=>{const {selectionStart:start,selectionEnd:end}=e.target;if(a!==start||z!==end)set({scriptRange:[start,end]})}}/></div>
+{s.locks.map(x=><div key={x} className="locked">{I('LockKeyhole',14)}<span className="grow">{x} {s.lockRanges?.find(r=>r.text===x)&&<small>· 位置 {s.lockRanges.find(r=>r.text===x).start+1}</small>}</span>{b('解锁',()=>confirm('解除锁定',x,()=>toggle('locks',x)),'bare')}</div>)}
+<header><small>{s.savedAt?'刚刚修改':'选中文字可改写或锁定'}　·　仅保留至刷新</small>{!focus&&actions(b('标题与封面',25,'bare'),b('查看口播',24,'bare'))}</header>
+</section>
+{!focus&&assistantPanel(suggestion)}</div></div>

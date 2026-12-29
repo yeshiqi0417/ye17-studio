@@ -1,8 +1,16 @@
-const w2=s.works[s.work]||startTitle,chat=s.chat||[{me:false,text:'我在。当前在《'+w2+'》的「创作」步骤。你可以直接说改哪一段，或切到“补充我的想法”说完整思路。'}],rec=s.rec;
-const send=()=>{const v=(s.chatInput||'').trim();if(!v)return toast('先写或说点什么');const local=v.includes('开头')||v.includes('第三句');set({chat:[...chat,{me:true,text:v},{me:false,text:local?'收到。这属于局部修改：保留其余段落，只重排开头；我会在变更预览里列出保留、重做、仅校时和需你决定的部分。':'收到。已记到《'+w2+'》的本次会话，先不改稿；确认范围后再执行。'}],chatInput:''});toast('已发送到当前作品会话')};
-const startRec=()=>set({rec:'rec'}),stopRec=()=>{set({rec:null,chatInput:s.chatInput||'开头第三句别动，其他可以顺一下，最好再短一点。'});toast('转写完成，先校对再发送')};
-return <>{title('总管对话与语音','跟总管说话只作用于当前作品；未发出的内容属于本作品。',actions(b('返回作品',20,'','ChevronLeft'),b('变更预览',22,'soft','Eye')))}
-<div className="split"><div className="stack">{box('当前上下文',<div className="stack">{[['当前步骤','创作 · 内容稿 v3'],['本人目标',s.goal||'把“不露脸也能被记住”讲成三步方法'],['已选素材','3 条 · 开头先给结果 / 低饱和底色 / 三步法'],['待确认','标题选哪一版、封面是否换主视觉'],['执行日志','内容稿 v3 已完成 · 口播稿 v2 已返回 · 封面候选中']].map(([k,v])=>row(k,v,'',k==='当前步骤'?'SquarePen':k==='待确认'?'Clock3':'FileText'))}</div>)}
-{box('这次想做什么',<div className="stack">{tabs(['普通询问','补充我的想法'],'chatMode')}{select('chatScope',['当前步骤','仅选区','整作'],'作用范围')}{field('chatInput',s.chatMode===1?'说出你的想法，或粘贴口述转写':'直接说，例如：开头再短一点','',true,'Enter 发送，Shift+Enter 换行')}{rec?<div className="callout">🎙 正在{rec==='pause'?'暂停':'录音'} · 停顿不会自动发送{'\n'}转写：开头第三句别动，其他可以顺一下……</div>:null}<div className="actions">{rec?<>{b(rec==='pause'?'继续录音':'暂停',()=>set({rec:rec==='pause'?'rec':'pause'}),'bare',rec==='pause'?'Play':'Pause')}{b('结束并转写',stopRec,'soft','Check')}{b('取消',()=>set({rec:null,chatInput:''}),'bare','X')}</>:<>{b('开始录音',startRec,'','Mic')}{b('上传截图/原稿',()=>ask('添加材料','材料名称（模拟）',v=>set({chatInput:(s.chatInput||'')+' [附件：'+v+']'}),'截图 / 稿子'),'bare','Paperclip')}{b('口述模拟',()=>set({chatInput:'开头第三句别动，其他可以顺一下，最好再短一点。'}),'bare','AudioLines')}</>}<div className="grow"/>{main('发送',send,'Send')}</div><small>录音只在授权后转文字；转写失败保留本机输入待重试；云转写需另行同意。本轮不调用真实音频。</small></div>)}</div>
-<div className="stack">{box('会话 · '+chat.length+' 条',<div className="chat">{chat.map((m,i)=><div key={i} className={'bubble '+(m.me?'me':'')}>{m.text}<small>{m.me?'我':'总管'}</small></div>)}</div>)}
-{box('下一步',<div className="stack">{actions(b('去变更预览',22,'','Eye'),b('选标题封面',25,'bare','Image'),b('看内容稿',23,'bare','FileText'))}<small>复杂口述会先去整理与变更预览；切作品回来能找回未发草稿。</small></div>)}</div></div></>
+const send=()=>{
+ const text=(s.chatInput||'').trim()
+ if(!text)return toast('先写或说点什么')
+ const at=s.returnTo||23,kind=s.chatMode??1
+ if(kind){addOpinion(text,at,s.chatScope?{scope:s.chatScope}:{});set({chatInput:'',chatScope:''})}
+ else set({chat:[...s.chat,{me:true,text},{text:'演示回复：当前环节为'+stageName(at)+'，本作品有 '+context.refs.length+' 条引用。此处未接入真实对话模型。'}],chatInput:'',chatScope:''})
+}
+return <>{title('跟总管说','当前环节 · '+intentLabel(s.returnTo||23,s.intentContext||{})+'　/　只对这条作品生效',actions(b('返回当前步骤',()=>returnIntent({step:s.returnTo||23,...s.intentContext})),main('变更预览',22,'Eye')))}
+<div className="split"><div className="stack">
+{box('这次想做什么',<div className="stack">
+{actions(b('普通询问',()=>set({chatMode:0}),s.chatMode===0?'soft':''),b('补充我的想法',()=>set({chatMode:1}),s.chatMode!==0?'soft':''))}
+<label>口述转写、初稿或想法<textarea value={s.chatInput||''} placeholder="例如，开头改成两只蓝杯子，结尾原样。" onChange={e=>set({chatInput:e.target.value})} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();send()}}}/></label>
+{actions(b('开始录音',()=>ask('模拟口述','校对转写文本 · 不访问麦克风',v=>set({chatInput:v,chatMode:1}),s.chatInput||'开头用两只蓝杯子作对比，结尾原样。','带入输入框'),'','Mic'),b('添加原稿',()=>ask('添加原稿','粘贴内容',v=>set({chatInput:[s.chatInput,v].filter(Boolean).join('\n')})),'bare','Paperclip'),main('发送',send,'Send'))}
+</div>)}
+{box('本次会话',<div className="stack">{!s.chat.length&&<p>确认前不会改稿。可以连续补充，每一条都能单独查看和取舍。</p>}{s.chat.map((m,i)=><div key={i} className={m.me?'callout':''}><small>{m.me?'我':'总管'}</small>{m.text}</div>)}{b('去变更预览',22,'soft','Eye')}</div>)}
+</div><div className="stack">{attached()}{box('本次意见',s.opinions.map((o,i)=>row(o.clean,o.status,b('查看',()=>go(22,{opCur:i})))))}</div></div></>

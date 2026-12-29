@@ -1,6 +1,54 @@
-const w2=s.works[s.work]||startTitle,ti=s.titlePick??0,ratio=s.ratio||'3:4',titles=[{t:'不露脸，怎么让人记住你的 IP？',p:'三招让角色先被记住',pl:'抖音 / 小红书',ev:'正文第 2 段 · 三步方法'},{t:'不露脸也能被记住：角色先立记忆点',p:'角色先立记忆点，再谈风格',pl:'B站 / 视频号',ev:'正文第 2 段 + 素材 00:02'},{t:'3 招让角色先被记住',p:'三招让角色先被记住',pl:'小红书 / 抖音',ev:'正文第 3 段'}],imgs=[4,5,7],ci=s.coverPick??0;
-return <>{title('标题与封面工作区','标题可独立重做；封面至少一张真实可用候选才算过 L2 图片项。',actions(b('返回作品',20,'','ChevronLeft'),b('去验收',27,'soft','ClipboardCheck')))}
-<div className="split"><div className="stack">{box('标题候选',<div className="stack">{titles.map((x,i)=>row(x.t,x.pl+' · '+x.t.length+' 字 · 承诺：'+x.p+' · 依据：'+x.ev,actions(b(ti===i?'已选':'选择',()=>set({titlePick:i,cover:s.titlePick}),(ti===i?'soft':'')),b('看依据',()=>go(23),'bare','Eye')),i===0?'Target':'Newspaper'))}{actions(b('重做标题',()=>progress('重做标题候选',()=>toast('已生成 3 条新候选，不覆盖已选')),'','RefreshCw'),b('自己写',()=>ask('自己写标题','不超过 30 字，写清承诺',v=>toast('已加入候选：'+v),titles[ti].t),'bare','SquarePen'))}<small>标题承诺必须能在正文找到依据；未经证实的保证不进候选。</small></div>)}
-{box('封面画布',<div className="stack">{actions(select('coverTpl',['模板 A · 大字报','模板 B · 角色居中','模板 C · 对比图'],'模板'),select('coverRatio',['3:4','4:3','16:9'],'比例'))}<div className="two"><div className="ratio" style={ratio==='4:3'?{aspectRatio:'4/3'}:ratio==='16:9'?{aspectRatio:'16/9'}:null}><img src={img(imgs[ci%3])} alt="封面候选" style={{width:'100%',height:'100%'}}/>{s.safe&&<div style={{position:'absolute',inset:'10%',border:'2px dashed #156548',borderRadius:10}}/>}{tag(ratio+' · 候选 '+(ci+1),'')}</div><div className="stack">{row('主视觉','角色居中 · 来自本人 IP 现行版',b('替换',()=>set({coverPick:(ci+1)%3}),'bare','Image'))}{row('标题文案',titles[ti].t,b('同步标题',()=>toast('已把选中标题带入封面'),'bare','FileText'))}{row('安全区叠层',s.safe?'已显示':'未显示',b(s.safe?'关闭':'显示',()=>set({safe:!s.safe}),'bare','Eye'))}{row('手机缩略预览','390 宽 · 检查重点字是否可读',b('看大图',()=>info('封面原图','验收页必须可看原图与安全区；列表可裁切。'),'bare','MonitorPlay'))}</div></div>{actions(b('上一张',()=>set({coverPick:(ci+2)%3}),'bare','ChevronLeft'),b('下一张',()=>set({coverPick:(ci+1)%3}),'bare','ChevronRight'),b('重做封面',()=>progress('重做封面候选',()=>toast('已生成 2 张新候选；其他已选版不变')),'','WandSparkles'),b('只退回单张',()=>toast('只退回当前候选，保留其他版'),'bare','RotateCcw'),b(s.ratioLock?'已锁定本比例':'锁定本比例',()=>set({ratioLock:!s.ratioLock}),s.ratioLock?'soft':'bare','LockKeyhole'))}<small>出图返回空文件、错误比例、字不可读、角色用错或锁字改变时列原因，可修重做。</small></div>)}</div>
-<div className="stack">{box('本版选择',<div className="stack">{row('标题',titles[ti].t,tag('已选'))}{row('封面',ratio+' · 候选 '+(ci+1),tag('已选'))}{actions(main('选择本版',()=>{set({cover:ci,stage:'封面',titlePick:ti});toast('已选择本版标题与封面');go(27,{cover:ci})},'Check'),b('去发布准备',28,'bare','Send'))}<small>逐比例锁定与本人选定分开；未选择时保持候选，不覆盖其他图。</small></div>)}
-{box('五平台映射',<div className="stack">{['B站 16:9','抖音 3:4 或 4:3','小红书 3:4','视频号 3:4 与 4:3','公众号 900×383'].map(t=>row(t,'当前映射：'+(t.includes(ratio)||t.includes('3:4')?'已覆盖':'待补对应比例'),tag(t.includes(ratio)||t.includes('3:4')?'已有':'待补',t.includes(ratio)||t.includes('3:4')?'':'amber')))}<small>不强制同一张图裁切；L2 通过不等于五平台比例齐。</small></div>)}</div></div></>
+const versions=s.coverDrafts||coverDefaults(),ci=s.coverIndex??0,x=versions[ci]
+const coverRules=rules.filter(r=>r.idx===1)
+const panel=s.coverPanel||'设计',ratio=x.ratio,ti=s.titlePick||0
+const titleBase=s.titleBase||w,titles=[s.customTitle||titleBase,...(s.coverTitles||(s.workIds[s.work]==='demo-0'?['不露脸也能被记住，先立角色记忆点','3 招让角色先被记住']:['从零开始 · '+titleBase,'我的实操记录 · '+titleBase]))]
+const patch=diff=>set({coverDrafts:versions.map((v,i)=>ci===i?{...v,...diff}:v)})
+const choose=(stay=false)=>{
+ if(!x.copy.trim())return toast('请填写封面文字')
+ if(x.returned)return toast('候选已退回，请先重做或撤销退回')
+ const applied={...x,index:ci,baseText:s.script||'',baseTitle:titles[ti]}
+ const matches=s.tasks.filter(t=>t.workId===s.workIds[s.work]&&t.completionAction==='选择封面'&&t.state==='等我确认')
+ const completed=matches.find(t=>t.id===s.taskReturnId)||(!s.taskReturnId&&matches.length===1?matches[0]:null)
+ go(stay?25:27,{coverApplied:applied,coverChosen:true,coverPick:ci,coverRatio:ratio,titleBase,chosenTitle:titles[ti],titlePick:ti,stage:'封面',cover:ci,coverSizes:{...s.coverSizes,[ratio]:applied},
+ tasks:s.tasks.map(t=>t.id===completed?.id?{...t,state:'已完成',finished:'刚刚',result:'本人已选定候选 '+(ci+1)+' · '+ratio,reviews:[...(t.reviews||[]),{decision:'通过',note:'已选择封面候选 '+(ci+1),at:'刚刚'}]}:t)})
+ toast(stay?'本比例已选定，可继续选择其他比例':'本版已选定，进入交付验收')
+}
+const same=(v,i)=>s.coverApplied?.index===i&&s.coverApplied.baseText===(s.script||'')&&s.coverApplied.baseTitle===titles[ti]&&['tpl','ip','copy','ratio','scale'].every(k=>s.coverApplied[k]===v[k])
+const ratios=['3:4','4:3','16:9','900:383']
+const redo=()=>{
+ const tpl=(x.tpl+1)%3
+ patch({tpl,ip:s.clean?0:[3,2,1][tpl],returned:false})
+}
+const mapped=()=>info('五平台映射',<>{channels.map((ch,i)=>{
+ const list=[['16:9'],['3:4','4:3'],['3:4'],['3:4','4:3'],['900:383']][i]
+ const hit=list.filter(k=>s.coverSizes?.[k]?.baseText===(s.script||'')&&s.coverSizes[k].baseTitle===titles[ti]),stale=list.some(k=>s.coverSizes?.[k]&&!hit.includes(k))
+ const label=i===3&&hit.length<list.length?(hit.length?'已选 '+hit.join('、')+' · 待补 '+list.filter(k=>!hit.includes(k)).join('、'):'待补 '+list.join('、')):hit.length?'已选 '+hit.join('、'):stale?'旧版待复核':list.includes(ratio)?'当前画布可用':'待补'
+ return row(ch,list.join(' / '),tag(label,(i===3&&hit.length<list.length)||!hit.length?'amber':''),'Image')
+})}{b('去发布准备',28,'soft','Send')}</>)
+return <><header className="studioHead">{ic('ChevronLeft',20,'返回作品')}<h1>封面画布</h1>
+{actions(b('五平台映射',mapped,'bare','Layers'),b('选定并继续其他比例',()=>choose(true),'soft','Layers',!x.copy.trim()||x.returned),b('去验收',27,'','ClipboardCheck'),main('选择本版',()=>choose(false),'Check',!x.copy.trim()||x.returned))}</header>
+<div className="coverLayout"><div className="drawing">
+<header>{actions(tag('候选 '+(ci+1)),<small>{ratio}</small>,same(x,ci)&&tag('已选定'))}
+{actions(b(s.safe?'隐藏安全区':'显示安全区',()=>set({safe:!s.safe}),s.safe?'soft':'bare','ScanLine'),b('手机预览',()=>info('手机缩略预览',<div className="phoneProof">{coverArt(x)}</div>),'bare','MonitorPlay'))}</header>
+<div className="surface">{coverArt(x,s.safe)}</div>
+<div className="filmstrip">{versions.map((v,i)=><button key={i} aria-pressed={i===ci} aria-label={'候选 '+(i+1)} onClick={()=>set({coverIndex:i})}><div>{coverArt(v)}</div><span>{'ABC'[i]} · {v.ratio}<small>{v.returned?'已退回':same(v,i)?'已选定':coverTemplates[v.tpl]}</small></span></button>)}</div>
+</div>
+<section className="box controls">
+<div className="tabs">{['设计','标题','总管'].map(t=><button key={t} className={panel===t?'chosen':''} onClick={()=>set({coverPanel:t,...(t==='总管'?{}:{coverTarget:t})})}>{t}</button>)}</div>
+{panel==='设计'?<>
+<div><strong>模板</strong><div className="options">{coverTemplates.map((t,i)=><button key={i} className={x.tpl===i?'soft':''} onClick={()=>patch({tpl:i})}><i className={'theme'+i}/>{t}</button>)}</div></div>
+<div><header><strong>封面文字</strong>{b('同步标题',()=>patch({copy:titles[ti].slice(0,40)}),'bare','RefreshCw')}</header>
+<textarea aria-label="封面文字" maxLength={40} value={x.copy} onChange={e=>patch({copy:e.target.value})}/>
+<label className="tick">字号<input type="range" aria-label="字号" min="70" max="120" value={x.scale} onChange={e=>patch({scale:+e.target.value})}/>{x.scale}%</label></div>
+<div><header><strong>比例</strong>{b(x.lock?'解锁比例':'锁定本比例',()=>patch({lock:!x.lock}),'bare',x.lock?'Unlock':'LockKeyhole')}</header>
+<div className="options">{ratios.map(t=>b(t,()=>patch({ratio:t}),ratio===t?'soft':'',null,x.lock))}</div></div>
+<div><strong>IP 形象</strong>{s.clean?<small>当前空白工作区尚未添加 IP 形象。</small>:<div className="options portraits">{[3,2,1,0].map(i=><button aria-label={['无角色','头像','电脑前','挥手'][i]} key={i} className={x.ip===i?'soft':''} onClick={()=>patch({ip:i})}>{i?<img src={img(i)} alt=""/>:'无'}</button>)}</div>}</div>
+{coverRules.length>0&&<div><strong>本作生效的视觉规则</strong>{coverRules.map(r=><div key={r.id} className="coverRule"><p>{r.text}</p><small>排除 · {r.avoid}</small>{b('看来源',()=>go(17,{src:r.src,dim:r.idx,sec:r.time,play:false}),'bare','Eye')}</div>)}<small>作为本次设计参考，演示画布不会自动修改。</small></div>}
+{actions(b('重做封面',redo,'soft','WandSparkles'),b(x.returned?'撤销退回':'只退回单张',()=>patch({returned:!x.returned}),'bare','RotateCcw'))}
+{x.returned&&<small>本候选已退回，重做或撤销后可以选用。</small>}
+{s.coverApplied&&!same(x,ci)&&b('查看已选版本',()=>info('已选封面',<div className="phoneProof">{coverArt(s.coverApplied)}</div>),'bare','History')}
+</>:panel==='标题'?<><strong>标题候选</strong>{titles.map((t,i)=><button key={i} className={'titleChoice '+(ti===i?'soft':'')} onClick={()=>set({titleBase,titlePick:i,chosenTitle:t})}><strong>{t}</strong><small>{['抖音 / 小红书','B站 / 视频号','小红书 / 抖音'][i]} · {t.length} 字 {ti===i?' · 已选':''}</small></button>)}
+{actions(b('自己写',()=>ask('自己写标题','填写标题，建议 30 字以内',v=>set({titleBase,customTitle:v,titlePick:0,chosenTitle:v}),titles[ti]),'','SquarePen'),b('重做标题',()=>set({coverTitles:titles.slice(1).map((t,i)=>ti===i+1?t:(t.startsWith('实操')?'创作笔记':'实操')+' · '+(i?w:(s.script||w).split('\n')[0]).slice(0,22))}),'bare','RefreshCw'))}
+<small>正文依据 · {(s.script||'待补正文').slice(0,80)}</small>{actions(b('看依据',23,'bare','BookOpen'),b('同步到画布',()=>{patch({copy:titles[ti].slice(0,40)});set({coverPanel:'设计'})},'soft','ArrowLeft'))}</>:assistantPanel()}
+</section></div>
+{instructions.filter(o=>o.step===25).map(o=><div key={o.id} className="callout"><strong>{o.coverPanel==='标题'?'标题要求':'封面要求'}　</strong>{o.clean}</div>)}</>
