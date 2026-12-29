@@ -141,3 +141,8 @@ test('直接继续或取消预约时只更新对应作品的等待任务',()=>{
   assert.equal(a.state,'等我确认');assert.equal(b.state,'待处理');assert.equal(b.inputSnapshot.context.angle,'预约中补充');assert.equal(b.initialInputSnapshot.context.angle,'')
  }
 })
+test('任务创建后修改素材依据会提示输入变化',()=>{
+ const f=fixture();f.render(5);f.input('goal','作品');f.click('创建并开始');f.render(31);f.click('新建任务');f.input('taskKind','作品');f.input('taskDesc','检查依据');f.click('加入队列');f.render(32)
+ assert.ok(!f.content().includes('作品输入已变化'))
+ f.input('sourceEvidence',{note:'新增的本人依据',refsKey:'[]'});assert.ok(f.content().includes('作品输入已变化'))
+})
