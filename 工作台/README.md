@@ -50,3 +50,13 @@ M0 只验证结构和本地规则。未测试真实上传、断电损坏、模�
 - 封面：与 Harness 共用 `cover.ts` 的真实模板封面。
 - 跑一条真实任务：`npm.cmd run codex:demo`（可用 `--root <目录>` 指定）；本机 Codex 配额不足时会明确报错并保留原始错误信息。
 - 环境变量：`YE17_CODEX_BIN` 可覆盖 Codex 可执行文件路径。
+## 页面接入：新建作品 → 派单 → 待验收
+
+页面（M1 `P45 AI 配置` 的“真实任务 · 新建作品派单”卡片）通过本地配置服务 `wb-accounts/server.mjs` 的 `/api/workbench/*` 接口调用本工作台，工作区默认是 `个人工作区`：
+
+- `src/task-runner.ts`：单条任务执行入口（`node dist/src/task-runner.js --root <工作区> --task <编号>`），按任务记录的执行端调用 Harness / WorkBuddy / Codex，成功后 `collect` 为待验收版本，失败时调用 `core.fail` 把任务标为「失败」，并把进度/结果写入任务目录 `runner.json` 供页面轮询。
+- `POST /api/workbench/works` `{title, source, executor}`：新建作品 → 自动开启外发授权 → `dispatch` 派单 → 后台启动 `task-runner`。同一时间只允许一条执行中任务。
+- `GET /api/workbench/works`：作品与最近任务列表（状态、执行端、待验收候选、封面地址）。
+- `GET /api/workbench/works/:id`：单个作品详情（任务、runner 进度、待验收版本的五份文本与封面）。
+- `GET /api/workbench/versions/:vid/files/:name`：按版本清单读取产物文件并校验 hash（封面 PNG、文本文档）。
+- 测试时可用 `PORT=8788 YE17_WORKBENCH_WS=<临时目录>` 启动独立服务，避免污染个人工作区。

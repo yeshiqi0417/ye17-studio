@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawn, spawnSync, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 const execFileAsync = promisify(execFile);
@@ -400,7 +400,238 @@ async function ensureGateway(timeoutMs = 25000) {
   return live;
 }
 
+
+// ---- 真实工作台任务桥接：页面新建作品 → 派单给执行端 → 回读待验收版本（工作台 M0 工作区） ----
+const WORKBENCH_WS = process.env.YE17_WORKBENCH_WS ? path.resolve(process.env.YE17_WORKBENCH_WS) : path.join(V2_ROOT, '个人工作区');
+const WB_DIST = path.join(WORKBENCH, 'dist', 'src');
+const WB_EXECUTORS = ['harness', 'workbuddy', 'codex'];
+const WB_LABELS = { harness: 'DeepSeek Harness', workbuddy: 'WorkBuddy', codex: 'Codex' };
+const WB_SKILL = { id: 'sample', version: '1', source: '默认', compatible: true, mode: '本地' };
+const WB_DELIVER_ORDER = ['文案.md', '口播稿.md', '标题.md', '镜头表.md', '素材引用.md', '封面.png', '封面竖版.png'];
+let wbModsCache = null;
+
+async function wbMods() {
+  if (!wbModsCache) {
+    wbModsCache = (async () => {
+      const corePath = path.join(WB_DIST, 'core.js');
+      const wsPath = path.join(WB_DIST, 'workspace.js');
+      if (!fs.existsSync(corePath) || !fs.existsSync(wsPath)) {
+        throw new Error('工作台尚未编译：请先在 工作台 目录运行 npm run build');
+      }
+      const [ws, core] = await Promise.all([
+        import(pathToFileURL(wsPath).href),
+        import(pathToFileURL(corePath).href),
+      ]);
+      return { ...ws, ...core };
+    })();
+    wbModsCache.catch(() => { wbModsCache = null; });
+  }
+  return wbModsCache;
+}
+
+async function withSpace(fn) {
+  const m = await wbMods();
+  const s = m.init(WORKBENCH_WS);
+  try {
+    return await fn(s, m);
+  } finally {
+    s.db.close();
+  }
+}
+
+function wbRunnerInfo(dir) {
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(dir, 'runner.json'), 'utf8'));
+    if (!raw || typeof raw !== 'object') return null;
+    if (raw.ok === null && raw.pid) {
+      let alive = true;
+      try { process.kill(raw.pid, 0); } catch { alive = false; }
+      return { ...raw, alive };
+    }
+    return { ...raw, alive: false };
+  } catch {
+    return null;
+  }
+}
+
+function wbEffectiveState(state, runner) {
+  if (state !== '执行中' || !runner) return state;
+  if (runner.ok === false) return '失败';
+  if (runner.ok === null && runner.alive === false) return '失败';
+  return state;
+}
+
+function wbSummary(s, m) {
+  const rows = s.db.prepare('SELECT id, body FROM works ORDER BY rowid DESC').all();
+  return rows.map((r) => {
+    const w = JSON.parse(String(r.body));
+    const t = s.db.prepare('SELECT id, state, version, body FROM tasks WHERE work=? ORDER BY rowid DESC LIMIT 1').get(w.id);
+    if (!t) return { id: w.id, title: w.title, revision: w.revision, confirmed: w.confirmed || null, task: null, state: null, runner: null, pending: null };
+    const tb = JSON.parse(String(t.body));
+    const runner = wbRunnerInfo(m.folder(s, t.id));
+    const state = wbEffectiveState(t.state, runner);
+    let pending = null;
+    if (t.version && state === '待验收') {
+      const v = s.db.prepare('SELECT body FROM versions WHERE id=?').get(t.version);
+      if (v) {
+        const vv = JSON.parse(String(v.body));
+        pending = {
+          versionId: vv.id,
+          created: vv.created,
+          taskId: t.id,
+          executor: tb.executor,
+          executorLabel: WB_LABELS[tb.executor] || tb.executor,
+          coverUrl: `/api/workbench/versions/${vv.id}/files/${encodeURIComponent('封面.png')}`,
+          verticalUrl: `/api/workbench/versions/${vv.id}/files/${encodeURIComponent('封面竖版.png')}`,
+        };
+      }
+    }
+    return {
+      id: w.id,
+      title: w.title,
+      revision: w.revision,
+      confirmed: w.confirmed || null,
+      task: { id: t.id, state, executor: tb.executor, executorLabel: WB_LABELS[tb.executor] || tb.executor, version: t.version || null },
+      state,
+      runner,
+      pending,
+    };
+  });
+}
+
+function wbDetail(s, m, id) {
+  const w = m.work(s, id);
+  const t = s.db.prepare('SELECT id, state, version, body FROM tasks WHERE work=? ORDER BY rowid DESC LIMIT 1').get(w.id);
+  let task = null, runner = null, version = null, deliverables = [], log = '';
+  if (t) {
+    const tb = JSON.parse(String(t.body));
+    runner = wbRunnerInfo(m.folder(s, t.id));
+    const state = wbEffectiveState(t.state, runner);
+    task = {
+      id: t.id,
+      executor: tb.executor,
+      executorLabel: WB_LABELS[tb.executor] || tb.executor,
+      state,
+      revision: tb.revision,
+      version: t.version || null,
+      attempt: tb.attempt || 1,
+    };
+    try { log = fs.readFileSync(path.join(m.folder(s, t.id), 'log.md'), 'utf8').slice(0, 6000); } catch {}
+    if (t.version) {
+      const row = s.db.prepare('SELECT body FROM versions WHERE id=?').get(t.version);
+      if (row) {
+        const vv = JSON.parse(String(row.body));
+        version = { id: vv.id, created: vv.created, task: vv.task };
+        for (const p of Object.keys(vv.files)) {
+          const name = path.basename(p);
+          if (name.endsWith('.png')) {
+            deliverables.push({ name, kind: 'image', url: `/api/workbench/versions/${vv.id}/files/${encodeURIComponent(name)}` });
+          } else {
+            let content = '';
+            try { content = fs.readFileSync(path.join(s.root, p), 'utf8').slice(0, 20000); } catch {}
+            deliverables.push({ name, kind: 'text', content });
+          }
+        }
+        deliverables.sort((a, b) => {
+          const ia = WB_DELIVER_ORDER.indexOf(a.name), ib = WB_DELIVER_ORDER.indexOf(b.name);
+          return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+        });
+      }
+    }
+  }
+  return {
+    ok: true,
+    work: { id: w.id, title: w.title, revision: w.revision, current: w.current, confirmed: w.confirmed, allowExternal: w.allowExternal },
+    task,
+    runner,
+    version,
+    deliverables,
+    log,
+  };
+}
+
+async function handleWorkbench(req, res, url) {
+  const seg = url.pathname.split('/').filter(Boolean);
+  try {
+    if (req.method === 'GET') {
+      if (url.pathname === '/api/workbench/works') {
+        const works = await withSpace((s, m) => wbSummary(s, m));
+        return sendJson(res, 200, { ok: true, workspace: WORKBENCH_WS, executors: WB_LABELS, works });
+      }
+      if (seg[0] === 'api' && seg[1] === 'workbench' && seg[2] === 'works' && seg.length === 4) {
+        let id;
+        try { id = decodeURIComponent(seg[3]); } catch { return sendJson(res, 400, { ok: false, error: '作品编号无效' }); }
+        const detail = await withSpace((s, m) => wbDetail(s, m, id));
+        return sendJson(res, 200, detail);
+      }
+      if (seg[0] === 'api' && seg[1] === 'workbench' && seg[2] === 'versions' && seg[4] === 'files' && seg.length === 6) {
+        let vid, name;
+        try { vid = decodeURIComponent(seg[3]); name = decodeURIComponent(seg[5]); } catch { return sendJson(res, 400, { ok: false, error: '文件地址无效' }); }
+        const file = await withSpace((s, m) => {
+          const row = s.db.prepare('SELECT body FROM versions WHERE id=?').get(vid);
+          if (!row) return null;
+          const vv = JSON.parse(String(row.body));
+          const entry = Object.entries(vv.files).find(([p]) => path.basename(p) === name);
+          if (!entry) return null;
+          const full = path.join(s.root, entry[0]);
+          const buf = fs.readFileSync(full);
+          if (m.digest(buf) !== entry[1]) throw new Error('产物校验失败：文件已被修改');
+          return { buf, name };
+        });
+        if (!file) return sendJson(res, 404, { ok: false, error: '文件不存在' });
+        res.writeHead(200, {
+          'Content-Type': /\.png$/i.test(file.name) ? 'image/png' : 'text/plain; charset=utf-8',
+          'Content-Length': file.buf.length,
+          'Cache-Control': 'no-store',
+        });
+        return res.end(file.buf);
+      }
+      return sendJson(res, 404, { ok: false, error: '接口不存在' });
+    }
+    if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: '不支持的请求方法' });
+    if (req.headers['x-ye17-workbench'] !== '1') return sendJson(res, 403, { ok: false, error: '缺少工作台请求标识' });
+    if (url.pathname !== '/api/workbench/works') return sendJson(res, 404, { ok: false, error: '接口不存在' });
+
+    let body;
+    try { body = await readBody(req); } catch { return sendJson(res, 400, { ok: false, error: '请求格式错误' }); }
+    const title = cleanText(body.title, 80);
+    const source = String(body.source ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim().slice(0, 20000);
+    const executor = String(body.executor || 'harness');
+    if (!title) return sendJson(res, 400, { ok: false, error: '请填写作品标题' });
+    if (source.length < 10) return sendJson(res, 400, { ok: false, error: '请粘贴完整原稿（至少 10 个字）' });
+    if (!WB_EXECUTORS.includes(executor)) return sendJson(res, 400, { ok: false, error: '不支持的执行端' });
+    const runnerPath = path.join(WB_DIST, 'task-runner.js');
+    if (!fs.existsSync(runnerPath)) return sendJson(res, 500, { ok: false, error: '工作台尚未编译：请先在 工作台 目录运行 npm run build' });
+
+    const created = await withSpace((s, m) => {
+      const running = s.db.prepare("SELECT t.id, t.state FROM tasks t WHERE t.state='执行中'").all();
+      for (const r of running) {
+        const info = wbRunnerInfo(m.folder(s, r.id));
+        if (info && info.ok === null && info.alive) throw new Error('已有一条任务正在执行，请等它完成后再派单');
+      }
+      const workId = m.create(s, title, source);
+      m.authorizeExternal(s, workId, true);
+      const taskId = `${executor}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      m.dispatch(s, workId, taskId, WB_SKILL, executor);
+      return { workId, taskId };
+    });
+    const child = spawn(process.execPath, [runnerPath, '--root', WORKBENCH_WS, '--task', created.taskId], {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+      env: { ...process.env },
+    });
+    child.unref();
+    return sendJson(res, 200, { ok: true, workId: created.workId, taskId: created.taskId, executor, executorLabel: WB_LABELS[executor] || executor });
+  } catch (e) {
+    const msg = e?.message || '工作台服务内部错误';
+    const status = /无此作品|不存在/.test(msg) ? 404 : /尚未编译/.test(msg) ? 500 : 400;
+    return sendJson(res, status, { ok: false, error: msg });
+  }
+}
+
 async function handleApi(req, res, url) {
+  if (url.pathname.startsWith('/api/workbench/')) return handleWorkbench(req, res, url);
   const gw = await findGateway();
   const gateway = gw
     ? { available: true, authenticated: gw.authenticated, accountName: gw.account?.userName || null }

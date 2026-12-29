@@ -227,6 +227,16 @@ export function dispatch(
     return t;
   });
 }
+// 执行端失败：把执行中的任务记为失败并保留原因；不产出候选版本，不影响作品当前版本
+export function fail(s: Space, id: string, reason: string) {
+  return tx(s, () => {
+    const { task, state } = job(s, id);
+    if (state !== "执行中") throw Error("任务不在执行中：" + state);
+    move(s, id, "失败");
+    event(s, task.work, "失败", { id, reason: String(reason).slice(0, 500) });
+    return "失败";
+  });
+}
 function checked(p: string) {
   const st = lstatSync(p);
   if (!st.isFile() || st.isSymbolicLink() || st.size > 32 * 1024 * 1024)

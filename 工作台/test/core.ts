@@ -24,6 +24,7 @@ import {
   intent,
   folder,
   authorizeExternal,
+  fail,
 } from "../src/core.js";
 import { runHarnessTask } from "../src/harness.js";
 import { runWorkBuddyTask, parseResultEvent } from "../src/workbuddy.js";
@@ -302,4 +303,22 @@ run("H04 Codex 任务未授权拒绝，事件流回读不认退出码", (s, w) =
     () => parseCodexEvents(JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "x" } })),
     /turn.completed/,
   );
+});
+
+test("H05 执行端失败：任务标记为失败、不产生候选版本，且不能再次采集", () => {
+  const root = mkdtempSync(join(tmpdir(), "creator-m0-"));
+  const s = init(root);
+  try {
+    const w = create(s, "失败用例", "原稿内容足够长，用来测试执行失败路径。");
+    authorizeExternal(s, w, true);
+    dispatch(s, w, "fail-1", skill, "harness");
+    assert.equal(fail(s, "fail-1", "模拟执行端报错"), "失败");
+    assert.equal(job(s, "fail-1").state, "失败");
+    assert.equal(job(s, "fail-1").version, null);
+    assert.throws(() => collect(s, "fail-1"), /任务已结束/);
+    assert.throws(() => fail(s, "fail-1", "重复标记"), /不在执行中/);
+  } finally {
+    s.db.close();
+    rmSync(root, { recursive: true, force: true });
+  }
 });
