@@ -2,6 +2,7 @@
 // 只监听 127.0.0.1，只保存账号显示名/备注/当前选择，不保存密码、token 或任何密钥。
 // 真实登录由官方 CLI（codebuddy）在终端与浏览器中完成；本服务只负责“打开登录终端”。
 import http from 'node:http';
+import net from 'node:net';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -208,20 +209,124 @@ async function verifyCliLogin() {
   }
 }
 
-// ---- CLI 本地授权通道（运行中的 codebuddy TUI / --serve 自带，端口写在 ~/.codebuddy/web-ui-port.json） ----
+// ---- CLI 本地授权通道（--serve HTTP 网关，或运行中的 codebuddy TUI） ----
 const GW_HEADERS = { 'x-codebuddy-request': '1', 'Content-Type': 'application/json' };
+let managedGateway = null; // { child, port, password, stopTimer }
+let gatewayIdleTimer = null;
 
 async function gwFetch(port, pathname, options = {}) {
+  const managed = managedGateway && managedGateway.port === port && managedGateway.password;
+  const headers = {
+    ...GW_HEADERS,
+    ...(managed ? { Authorization: 'Bearer ' + managedGateway.password } : {}),
+    ...(options.headers || {}),
+  };
   const res = await fetch(`http://127.0.0.1:${port}${pathname}`, {
     ...options,
-    headers: { ...GW_HEADERS, ...(options.headers || {}) },
-    signal: AbortSignal.timeout(4000),
+    headers,
+    signal: AbortSignal.timeout(options.timeoutMs || 4000),
   });
   const data = await res.json().catch(() => ({}));
   return { status: res.status, body: data };
 }
 
+function cliEnv() {
+  const env = { ...process.env };
+  for (const k of Object.keys(env)) {
+    if (/^codebuddy_/i.test(k) || /^node_tls_reject_unauthorized$/i.test(k) || /^path$/i.test(k)) delete env[k];
+  }
+  env.PATH = NODE22_BIN + ';' + (process.env.PATH || process.env.Path || '');
+  env.CODEBUDDY_SKIP_GIT_BASH_CHECK = '1';
+  return env;
+}
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.on('error', reject);
+    srv.listen(0, HOST, () => {
+      const port = srv.address().port;
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+function stopManagedGateway() {
+  if (gatewayIdleTimer) {
+    clearTimeout(gatewayIdleTimer);
+    gatewayIdleTimer = null;
+  }
+  const gw = managedGateway;
+  managedGateway = null;
+  if (gw && gw.stopTimer) clearTimeout(gw.stopTimer);
+  if (!gw || !gw.child || gw.child.exitCode !== null) return;
+  try {
+    if (process.platform === 'win32' && gw.child.pid) {
+      spawnSync('taskkill', ['/PID', String(gw.child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+    } else {
+      gw.child.kill();
+    }
+  } catch {}
+}
+
+// 直接启动官方 CLI 的 --serve 网关（无需终端窗口）；密码只保存在本进程内存中。
+async function startManagedGateway(timeoutMs = 20000) {
+  const st = cliStatus();
+  if (!st.cliInstalled) throw new Error('未找到官方 CLI，请先安装 @tencent-ai/codebuddy-code');
+  if (!st.nodeOk) throw new Error('未找到 Node 22，无法启动 CLI');
+  stopManagedGateway();
+  const port = await freePort();
+  const child = spawn(path.join(NODE22_BIN, 'node.exe'), [WB_CLI_JS, '--serve', '--host', HOST, '--port', String(port)], {
+    cwd: V2_ROOT,
+    env: cliEnv(),
+    windowsHide: true,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const gw = { child, port, password: '', stopTimer: null };
+  managedGateway = gw;
+  let buf = '';
+  const onData = (chunk) => {
+    buf += chunk.toString('utf8');
+    const m = buf.match(/Password\s+([A-Za-z0-9_-]+)/);
+    if (m && !gw.password) gw.password = m[1];
+  };
+  child.stdout.on('data', onData);
+  child.stderr.on('data', onData);
+  child.on('exit', () => {
+    if (managedGateway === gw) managedGateway = null;
+  });
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null) {
+      stopManagedGateway();
+      throw new Error('CLI 授权通道启动失败（进程退出）：' + buf.replace(/\s+/g, ' ').slice(-200));
+    }
+    if (gw.password) {
+      try {
+        const r = await gwFetch(port, '/api/v1/auth/account/status', { method: 'GET' });
+        if (r.status === 200 && r.body && typeof r.body === 'object') {
+          const d = r.body.data || {};
+          return { port, authenticated: !!d.authenticated, account: d.account || null };
+        }
+      } catch {}
+    }
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  stopManagedGateway();
+  throw new Error('CLI 授权通道启动超时，请再点一次「授权登录」');
+}
+
 async function findGateway() {
+  if (managedGateway && managedGateway.password && managedGateway.child && managedGateway.child.exitCode === null) {
+    try {
+      const r = await gwFetch(managedGateway.port, '/api/v1/auth/account/status', { method: 'GET' });
+      if (r.status === 200 && r.body && typeof r.body === 'object') {
+        const d = r.body.data || {};
+        return { port: managedGateway.port, authenticated: !!d.authenticated, account: d.account || null };
+      }
+    } catch {}
+  }
   try {
     const raw = JSON.parse(await fsp.readFile(path.join(os.homedir(), '.codebuddy', 'web-ui-port.json'), 'utf8'));
     const ports = [...new Set([...(Array.isArray(raw.ports) ? raw.ports : []), raw.port].map(Number).filter(Boolean))];
@@ -284,18 +389,15 @@ async function gatewayStartLogin(live) {
   return { ok: true, authUrl };
 }
 
-async function ensureGateway(timeoutMs = 30000) {
+async function ensureGateway(timeoutMs = 25000) {
   let live = await findGateway();
   if (live) return live;
-  const st = spawnLoginTerminal();
-  if (!st.ok) return null;
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    await new Promise((r) => setTimeout(r, 1000));
-    live = await findGateway();
-    if (live) return live;
-  }
-  return null;
+  live = await startManagedGateway(timeoutMs);
+  // 登录/切换期间保留网关；若长时间未完成则自动关闭
+  if (gatewayIdleTimer) clearTimeout(gatewayIdleTimer);
+  gatewayIdleTimer = setTimeout(() => stopManagedGateway(), 10 * 60 * 1000);
+  if (gatewayIdleTimer.unref) gatewayIdleTimer.unref();
+  return live;
 }
 
 async function handleApi(req, res, url) {
@@ -372,11 +474,13 @@ async function handleApi(req, res, url) {
       return sendJson(res, 200, await payload(saved));
     }
     case '/api/workbuddy/accounts/quick-login': {
+      let live;
       try {
-        const live = await ensureGateway();
-        if (!live) {
-          return sendJson(res, 500, { ok: false, error: 'CLI 授权通道启动超时，请再点一次「授权登录」' });
-        }
+        live = await ensureGateway();
+      } catch (e) {
+        return sendJson(res, 500, { ok: false, error: e?.message || 'CLI 授权通道启动失败' });
+      }
+      try {
         const r = await gatewayStartLogin(live);
         if (!r.ok) return sendJson(res, 500, { ok: false, error: r.error });
         return sendJson(res, 200, { ok: true, authUrl: r.authUrl });
@@ -385,13 +489,11 @@ async function handleApi(req, res, url) {
       }
     }
     case '/api/workbuddy/accounts/browser-login': {
-      const live = await findGateway();
-      if (!live) {
-        return sendJson(res, 400, {
-          ok: false,
-          gateway: false,
-          error: '未检测到 CLI 授权通道。请先点“一键重新授权”打开终端，再回来点“浏览器授权切换”',
-        });
+      let live;
+      try {
+        live = await ensureGateway();
+      } catch (e) {
+        return sendJson(res, 500, { ok: false, error: e?.message || 'CLI 授权通道启动失败' });
       }
       try {
         if (body.logout !== false) {
@@ -417,7 +519,9 @@ async function handleApi(req, res, url) {
       if (!live) return sendJson(res, 400, { ok: false, error: '未检测到 CLI 授权通道' });
       const act = await activateLiveAccount(live);
       if (!act.ok) return sendJson(res, 400, { ok: false, error: act.error });
-      return sendJson(res, 200, await payload(act.saved));
+      const out = await payload(act.saved);
+      if (managedGateway) stopManagedGateway();
+      return sendJson(res, 200, out);
     }
     case '/api/workbuddy/accounts/confirm': {
       const check = await verifyCliLogin();
@@ -445,14 +549,15 @@ async function handleApi(req, res, url) {
     }
     case '/api/workbuddy/open-login': {
       try {
-        const r = spawnLoginTerminal();
-        return sendJson(res, r.ok ? 200 : 500, r);
+        await ensureGateway();
+        return sendJson(res, 200, { ok: true });
       } catch (e) {
-        return sendJson(res, 500, { ok: false, error: '打开登录终端失败：' + (e?.message || '未知错误') });
+        return sendJson(res, 500, { ok: false, error: e?.message || '启动授权通道失败' });
       }
     }
     case '/api/workbuddy/close-login': {
       closeLoginTerminal();
+      stopManagedGateway();
       return sendJson(res, 200, { ok: true });
     }
     default:
@@ -540,6 +645,15 @@ server.on('error', (e) => {
   console.error('WorkBuddy 账号配置服务启动失败：' + e.message);
   process.exit(1);
 });
+
+process.on('exit', () => stopManagedGateway());
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.on(sig, () => {
+    stopManagedGateway();
+    closeLoginTerminal();
+    process.exit(0);
+  });
+}
 
 server.listen(PORT, HOST, () => {
   console.log(`WorkBuddy 账号配置服务已启动：http://${HOST}:${PORT}/`);
