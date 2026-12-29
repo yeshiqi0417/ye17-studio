@@ -6,7 +6,8 @@ if not exist "%NODE%" (
   pause
   exit /b 1
 )
+set "PORT=8786"
 start "WorkBuddy Account Config" /min "%NODE%" "%~dp0wb-accounts\server.mjs"
 timeout /t 2 /nobreak >nul
-if not defined WB_NO_BROWSER start "" "http://127.0.0.1:8787/"
+if not defined WB_NO_BROWSER start "" "http://127.0.0.1:8786/"
 endlocal

@@ -173,7 +173,7 @@ function buildLoginScript() {
     `$env:PATH = ${q(NODE22_BIN)} + ';' + $env:PATH`,
     `Set-Location -LiteralPath ${q(V2_ROOT)}`,
     `Write-Host '--- WorkBuddy 账号切换 ---' -ForegroundColor Cyan`,
-    `Write-Host '1) 输入 /logout 回车（当前账号已退出，可跳过）'`,
+    `Write-Host '请勿在此终端退出或切换 WorkBuddy 账号'`,
     `Write-Host '2) 输入 /login 回车，按浏览器提示完成新账号授权'`,
     `Write-Host '3) 完成后输入 /exit 退出，返回配置页点“刷新”'`,
     `codebuddy`,
@@ -372,22 +372,6 @@ async function activateLiveAccount(gw) {
   return { ok: true, saved, account: acc };
 }
 
-async function gatewayStartLogin(live) {
-  if (live.authenticated) {
-    await gwFetch(live.port, '/api/v1/auth/account/logout', { method: 'POST', body: '{}' }).catch(() => {});
-    const st = await gwFetch(live.port, '/api/v1/auth/account/status', { method: 'GET' });
-    if (st.body?.data?.authenticated) {
-      return { ok: false, error: '退出当前 CLI 登录失败，请稍后重试' };
-    }
-  }
-  const r = await gwFetch(live.port, '/api/v1/auth/account/login', { method: 'POST', body: JSON.stringify({ method: 'internal' }) });
-  const authUrl = r.body?.data?.authUrl;
-  if (!authUrl || !/^https:\/\//.test(String(authUrl))) {
-    const detail = r.body?.data?.loginError || r.body?.error || 'CLI 没有返回授权链接';
-    return { ok: false, error: '打开浏览器授权失败：' + detail };
-  }
-  return { ok: true, authUrl };
-}
 
 async function ensureGateway(timeoutMs = 25000) {
   let live = await findGateway();
@@ -401,6 +385,15 @@ async function ensureGateway(timeoutMs = 25000) {
 }
 
 async function handleApi(req, res, url) {
+  // Stop before gateway discovery or account configuration access: these paths
+  // must not initiate authentication or affect an existing desktop session.
+  if (req.method === 'POST' && [
+    '/api/workbuddy/accounts/quick-login', '/api/workbuddy/accounts/browser-login',
+    '/api/workbuddy/accounts/activate-live', '/api/workbuddy/accounts/confirm',
+    '/api/workbuddy/open-login', '/api/workbuddy/close-login', '/api/workbuddy/switch',
+  ].includes(url.pathname)) {
+    return sendJson(res, 409, { ok: false, error: '工作台内 WorkBuddy 授权已暂停，避免影响桌面端登录。' });
+  }
   const gw = await findGateway();
   const gateway = gw
     ? { available: true, authenticated: gw.authenticated, accountName: gw.account?.userName || null }
@@ -473,54 +466,21 @@ async function handleApi(req, res, url) {
       const saved = await writeConfig(cfg);
       return sendJson(res, 200, await payload(saved));
     }
-    case '/api/workbuddy/accounts/quick-login': {
-      let live;
-      try {
-        live = await ensureGateway();
-      } catch (e) {
-        return sendJson(res, 500, { ok: false, error: e?.message || 'CLI 授权通道启动失败' });
-      }
-      try {
-        const r = await gatewayStartLogin(live);
-        if (!r.ok) return sendJson(res, 500, { ok: false, error: r.error });
-        return sendJson(res, 200, { ok: true, authUrl: r.authUrl });
-      } catch (e) {
-        return sendJson(res, 500, { ok: false, error: '调用 CLI 授权通道失败：' + (e?.message || '未知错误') });
-      }
-    }
-    case '/api/workbuddy/accounts/browser-login': {
-      let live;
-      try {
-        live = await ensureGateway();
-      } catch (e) {
-        return sendJson(res, 500, { ok: false, error: e?.message || 'CLI 授权通道启动失败' });
-      }
-      try {
-        if (body.logout !== false) {
-          await gwFetch(live.port, '/api/v1/auth/account/logout', { method: 'POST', body: '{}' }).catch(() => {});
-          const st = await gwFetch(live.port, '/api/v1/auth/account/status', { method: 'GET' });
-          if (st.body?.data?.authenticated) {
-            return sendJson(res, 500, { ok: false, error: '退出当前 CLI 登录失败，请改用“一键重新授权”（终端）完成切换' });
-          }
-        }
-        const r = await gwFetch(live.port, '/api/v1/auth/account/login', { method: 'POST', body: JSON.stringify({ method: 'internal' }) });
-        const authUrl = r.body?.data?.authUrl;
-        if (!authUrl || !/^https:\/\//.test(String(authUrl))) {
-          const detail = r.body?.data?.loginError || r.body?.error || 'CLI 没有返回授权链接';
-          return sendJson(res, 500, { ok: false, error: '打开浏览器授权失败：' + detail });
-        }
-        return sendJson(res, 200, { ok: true, authUrl });
-      } catch (e) {
-        return sendJson(res, 500, { ok: false, error: '调用 CLI 授权通道失败：' + (e?.message || '未知错误') });
-      }
-    }
+    case '/api/workbuddy/accounts/quick-login':
+    case '/api/workbuddy/accounts/browser-login':
+      return sendJson(res, 409, { ok: false, error: '工作台内 WorkBuddy 授权已暂停，避免影响桌面端登录。' });
     case '/api/workbuddy/accounts/activate-live': {
       const live = await findGateway();
       if (!live) return sendJson(res, 400, { ok: false, error: '未检测到 CLI 授权通道' });
       const act = await activateLiveAccount(live);
       if (!act.ok) return sendJson(res, 400, { ok: false, error: act.error });
       const out = await payload(act.saved);
-      if (managedGateway) stopManagedGateway();
+      // 登录完成后保留本次官方 CLI 网关，避免在尚未验证凭据持久性时立即销毁会话。
+      // 空闲计时器只用于登录未完成；服务退出时仍会关闭网关。
+      if (managedGateway && gatewayIdleTimer) {
+        clearTimeout(gatewayIdleTimer);
+        gatewayIdleTimer = null;
+      }
       return sendJson(res, 200, out);
     }
     case '/api/workbuddy/accounts/confirm': {

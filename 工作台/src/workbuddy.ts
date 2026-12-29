@@ -12,6 +12,7 @@ const NODE_DEFAULT =
   "C:\\Users\\Administrator\\.workbuddy\\binaries\\node\\versions\\22.23.4-6\\node.exe";
 const CLI_DEFAULT =
   "D:\\tool\\NodeJs\\node_global\\node_modules\\@tencent-ai\\codebuddy-code\\bin\\codebuddy";
+function requireWorkBuddySafety(): void { throw Error("WorkBuddy 后台调用已暂停：桌面端登录隔离尚未验证"); }
 export type WorkBuddyOptions = {
   node?: string;
   cli?: string;
@@ -75,6 +76,7 @@ export function runWorkBuddyTask(
   options: WorkBuddyOptions = {},
 ): WorkBuddyRun {
   const { prompt } = prepareTask(s, id, "workbuddy");
+  requireWorkBuddySafety();
   const node = options.node || process.env.YE17_WB_NODE || NODE_DEFAULT;
   const cli = options.cli || process.env.YE17_WB_CLI || CLI_DEFAULT;
   if (!has(node)) throw Error("未找到 Node 22：" + node);
