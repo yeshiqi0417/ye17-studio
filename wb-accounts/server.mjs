@@ -1,0 +1,548 @@
+// 叶十七的 AI 工作台 V2 · WorkBuddy 账号配置本地服务
+// 只监听 127.0.0.1，只保存账号显示名/备注/当前选择，不保存密码、token 或任何密钥。
+// 真实登录由官方 CLI（codebuddy）在终端与浏览器中完成；本服务只负责“打开登录终端”。
+import http from 'node:http';
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { spawn, spawnSync, execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+const execFileAsync = promisify(execFile);
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const V2_ROOT = path.resolve(__dirname, '..');
+const WORKBENCH = path.join(V2_ROOT, '工作台');
+const CONFIG_DIR = path.join(WORKBENCH, 'config');
+const CONFIG_FILE = path.join(CONFIG_DIR, 'workbuddy-accounts.json');
+const ALLOWED_STATIC = ['M1全景交互版', 'M1界面预览'];
+const HOST = '127.0.0.1';
+const PORT = Number(process.env.PORT || 8787);
+
+const NODE22_BIN = path.join(os.homedir(), '.workbuddy', 'binaries', 'node', 'versions', '22.23.4-6');
+const WB_CLI_JS = 'D:\\tool\\NodeJs\\node_global\\node_modules\\@tencent-ai\\codebuddy-code\\bin\\codebuddy';
+const PAGE_PATH = '/' + encodeURIComponent('M1全景交互版') + '/index.html#P45';
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.md': 'text/plain; charset=utf-8',
+};
+
+function nowIso() {
+  const d = new Date();
+  const off = -d.getTimezoneOffset();
+  const sign = off >= 0 ? '+' : '-';
+  const pad = (n) => String(Math.floor(Math.abs(n))).padStart(2, '0');
+  const t = new Date(d.getTime() + off * 60000).toISOString().slice(0, 19);
+  return `${t}${sign}${pad(off / 60)}:${pad(off % 60)}`;
+}
+
+function seedConfig() {
+  return {
+    activeAccountId: 'acc_ye17',
+    accounts: [
+      { id: 'acc_ye17', name: '叶十七', note: '个人版 · 已通过官方 CLI 登录', createdAt: nowIso() },
+    ],
+    updatedAt: nowIso(),
+  };
+}
+
+function normalizeConfig(raw) {
+  const accounts = Array.isArray(raw?.accounts)
+    ? raw.accounts
+        .filter((a) => a && typeof a.id === 'string' && typeof a.name === 'string')
+        .map((a) => ({
+          id: a.id,
+          uid: a.uid ? String(a.uid).slice(0, 80) : undefined,
+          name: String(a.name).slice(0, 40),
+          note: String(a.note || '').slice(0, 80),
+          createdAt: a.createdAt || nowIso(),
+        }))
+    : [];
+  let activeAccountId = typeof raw?.activeAccountId === 'string' ? raw.activeAccountId : null;
+  if (!accounts.some((a) => a.id === activeAccountId)) activeAccountId = accounts[0]?.id || null;
+  return { activeAccountId, accounts, updatedAt: raw?.updatedAt || nowIso() };
+}
+
+async function readConfig() {
+  try {
+    const text = await fsp.readFile(CONFIG_FILE, 'utf8');
+    return normalizeConfig(JSON.parse(text));
+  } catch {
+    const cfg = seedConfig();
+    await writeConfig(cfg);
+    return cfg;
+  }
+}
+
+async function writeConfig(cfg) {
+  const next = { ...cfg, updatedAt: nowIso() };
+  await fsp.mkdir(CONFIG_DIR, { recursive: true });
+  const tmp = CONFIG_FILE + '.tmp';
+  await fsp.writeFile(tmp, JSON.stringify(next, null, 2) + '\n', 'utf8');
+  await fsp.rename(tmp, CONFIG_FILE);
+  return next;
+}
+
+function cliStatus() {
+  let nodeOk = false;
+  try {
+    nodeOk = fs.existsSync(path.join(NODE22_BIN, 'node.exe'));
+  } catch {}
+  let cliOk = false;
+  try {
+    cliOk = fs.existsSync(WB_CLI_JS);
+  } catch {}
+  return { nodeOk, cliInstalled: cliOk };
+}
+
+function sendJson(res, status, obj) {
+  const body = JSON.stringify(obj);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+  });
+  res.end(body);
+}
+
+async function readBody(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 64 * 1024) throw new Error('请求过大');
+    chunks.push(chunk);
+  }
+  if (!chunks.length) return {};
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+}
+
+function cleanText(v, max) {
+  return String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
+}
+
+let loginTerminal = null;
+
+function closeLoginTerminal() {
+  const child = loginTerminal;
+  loginTerminal = null;
+  if (!child || child.exitCode !== null) return;
+  try {
+    if (process.platform === 'win32' && child.pid) {
+      spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+    } else {
+      child.kill();
+    }
+  } catch {}
+}
+
+function spawnLoginTerminal() {
+  const st = cliStatus();
+  if (!st.cliInstalled) return { ok: false, error: '未找到官方 CLI，请先安装 @tencent-ai/codebuddy-code' };
+  if (!st.nodeOk) return { ok: false, error: '未找到 Node 22，无法启动 CLI' };
+  closeLoginTerminal();
+  const child = spawn('powershell.exe', ['-NoExit', '-WindowStyle', 'Minimized', '-EncodedCommand', buildLoginScript()], {
+    cwd: V2_ROOT,
+    detached: true,
+    stdio: 'ignore',
+    windowsHide: false,
+  });
+  loginTerminal = child;
+  child.on('exit', () => {
+    if (loginTerminal === child) loginTerminal = null;
+  });
+  child.unref();
+  return { ok: true };
+}
+
+function buildLoginScript() {
+  const q = (s) => "'" + String(s).replace(/'/g, "''") + "'";
+  const script = [
+    `$env:PATH = ${q(NODE22_BIN)} + ';' + $env:PATH`,
+    `Set-Location -LiteralPath ${q(V2_ROOT)}`,
+    `Write-Host '--- WorkBuddy 账号切换 ---' -ForegroundColor Cyan`,
+    `Write-Host '1) 输入 /logout 回车（当前账号已退出，可跳过）'`,
+    `Write-Host '2) 输入 /login 回车，按浏览器提示完成新账号授权'`,
+    `Write-Host '3) 完成后输入 /exit 退出，返回配置页点“刷新”'`,
+    `codebuddy`,
+  ].join('; ');
+  return Buffer.from(script, 'utf16le').toString('base64');
+}
+
+// 真实授权验证：用官方 CLI 发一条纯文字探针，能拿到非错误结果才视为已登录。
+async function verifyCliLogin() {
+  const env = {
+    ...process.env,
+    PATH: NODE22_BIN + ';' + (process.env.PATH || ''),
+    CODEBUDDY_SKIP_GIT_BASH_CHECK: '1',
+  };
+  try {
+    const { stdout } = await execFileAsync(
+      path.join(NODE22_BIN, 'node.exe'),
+      [WB_CLI_JS, '-p', '只回复：OK', '--tools', '', '--output-format', 'json'],
+      { cwd: V2_ROOT, env, timeout: 90000, maxBuffer: 8 * 1024 * 1024, windowsHide: true },
+    );
+    const idx = stdout.indexOf('[');
+    if (idx < 0) return { ok: false, message: '尚未检测到已登录账号' };
+    const events = JSON.parse(stdout.slice(idx));
+    const result = Array.isArray(events) ? events.find((e) => e && e.type === 'result') : null;
+    if (result && result.is_error === false && String(result.result || '').trim()) return { ok: true };
+    return { ok: false, message: '尚未检测到已登录账号，请先在终端完成 /login 授权' };
+  } catch (e) {
+    const out = String(e?.stdout || '') + '\n' + String(e?.stderr || '') + '\n' + String(e?.message || '');
+    if (/Authentication required/i.test(out)) {
+      return { ok: false, message: '尚未完成授权：请先在终端输入 /login 并完成浏览器授权' };
+    }
+    return { ok: false, message: '验证授权失败：' + (e?.message || 'CLI 无响应') };
+  }
+}
+
+// ---- CLI 本地授权通道（运行中的 codebuddy TUI / --serve 自带，端口写在 ~/.codebuddy/web-ui-port.json） ----
+const GW_HEADERS = { 'x-codebuddy-request': '1', 'Content-Type': 'application/json' };
+
+async function gwFetch(port, pathname, options = {}) {
+  const res = await fetch(`http://127.0.0.1:${port}${pathname}`, {
+    ...options,
+    headers: { ...GW_HEADERS, ...(options.headers || {}) },
+    signal: AbortSignal.timeout(4000),
+  });
+  const data = await res.json().catch(() => ({}));
+  return { status: res.status, body: data };
+}
+
+async function findGateway() {
+  try {
+    const raw = JSON.parse(await fsp.readFile(path.join(os.homedir(), '.codebuddy', 'web-ui-port.json'), 'utf8'));
+    const ports = [...new Set([...(Array.isArray(raw.ports) ? raw.ports : []), raw.port].map(Number).filter(Boolean))];
+    for (const port of ports) {
+      try {
+        const r = await gwFetch(port, '/api/v1/auth/account/status', { method: 'GET' });
+        if (r.status === 200 && r.body && typeof r.body === 'object') {
+          const d = r.body.data || {};
+          return { port, authenticated: !!d.authenticated, account: d.account || null };
+        }
+      } catch {}
+    }
+  } catch {}
+  return null;
+}
+
+async function activateLiveAccount(gw) {
+  if (!gw || !gw.authenticated || !gw.account || !gw.account.userName) {
+    return { ok: false, error: '尚未完成浏览器授权，请先在浏览器里完成登录' };
+  }
+  const cfg = await readConfig();
+  const account = gw.account;
+  let acc = cfg.accounts.find((a) => a.uid && a.uid === account.userId);
+  if (!acc) acc = cfg.accounts.find((a) => !a.uid && a.name === account.userName);
+  if (!acc) acc = cfg.accounts.find((a) => a.name === account.userName);
+  if (acc) {
+    acc.uid = account.userId;
+    acc.name = account.userName;
+    acc.note = account.enterpriseName ? `${account.enterpriseName} · CLI 当前登录` : '已通过官方 CLI 登录';
+  } else {
+    const id = 'acc_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    acc = {
+      id,
+      uid: account.userId,
+      name: account.userName,
+      note: account.enterpriseName ? `${account.enterpriseName} · CLI 当前登录` : '已通过官方 CLI 登录',
+      createdAt: nowIso(),
+    };
+    cfg.accounts.push(acc);
+  }
+  cfg.activeAccountId = acc.id;
+  const saved = await writeConfig(cfg);
+  return { ok: true, saved, account: acc };
+}
+
+async function gatewayStartLogin(live) {
+  if (live.authenticated) {
+    await gwFetch(live.port, '/api/v1/auth/account/logout', { method: 'POST', body: '{}' }).catch(() => {});
+    const st = await gwFetch(live.port, '/api/v1/auth/account/status', { method: 'GET' });
+    if (st.body?.data?.authenticated) {
+      return { ok: false, error: '退出当前 CLI 登录失败，请稍后重试' };
+    }
+  }
+  const r = await gwFetch(live.port, '/api/v1/auth/account/login', { method: 'POST', body: '{}' });
+  const authUrl = r.body?.data?.authUrl;
+  if (!authUrl || !/^https:\/\//.test(String(authUrl))) {
+    const detail = r.body?.data?.loginError || r.body?.error || 'CLI 没有返回授权链接';
+    return { ok: false, error: '打开浏览器授权失败：' + detail };
+  }
+  return { ok: true, authUrl };
+}
+
+async function ensureGateway(timeoutMs = 30000) {
+  let live = await findGateway();
+  if (live) return live;
+  const st = spawnLoginTerminal();
+  if (!st.ok) return null;
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 1000));
+    live = await findGateway();
+    if (live) return live;
+  }
+  return null;
+}
+
+async function handleApi(req, res, url) {
+  const gw = await findGateway();
+  const gateway = gw
+    ? { available: true, authenticated: gw.authenticated, accountName: gw.account?.userName || null }
+    : { available: false, authenticated: false, accountName: null };
+  const payload = async (cfg) => ({
+    ok: true,
+    activeAccountId: cfg.activeAccountId,
+    accounts: cfg.accounts,
+    updatedAt: cfg.updatedAt,
+    cli: cliStatus(),
+    gateway,
+  });
+
+  if (req.method === 'GET' && url.pathname === '/api/workbuddy/accounts') {
+    const cfg = await readConfig();
+    return sendJson(res, 200, await payload(cfg));
+  }
+  if (req.method === 'GET' && url.pathname === '/api/workbuddy/live-account') {
+    const live = await findGateway();
+    return sendJson(res, 200, {
+      ok: true,
+      gateway: !!live,
+      authenticated: !!live?.authenticated,
+      account: live?.account ? { userId: live.account.userId, userName: live.account.userName, enterpriseName: live.account.enterpriseName || null } : null,
+    });
+  }
+
+  if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: '不支持的请求方法' });
+  if (req.headers['x-ye17-workbench'] !== '1') {
+    return sendJson(res, 403, { ok: false, error: '缺少工作台请求标识' });
+  }
+
+  let body;
+  try {
+    body = await readBody(req);
+  } catch {
+    return sendJson(res, 400, { ok: false, error: '请求格式错误' });
+  }
+  const cfg = await readConfig();
+
+  switch (url.pathname) {
+    case '/api/workbuddy/accounts/add': {
+      const name = cleanText(body.name, 40);
+      if (!name) return sendJson(res, 400, { ok: false, error: '请填写账号名称' });
+      if (cfg.accounts.some((a) => a.name === name)) return sendJson(res, 400, { ok: false, error: '已有同名账号' });
+      const id = 'acc_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      cfg.accounts.push({ id, name, note: cleanText(body.note, 80), createdAt: nowIso() });
+      const saved = await writeConfig(cfg);
+      return sendJson(res, 200, await payload(saved));
+    }
+    case '/api/workbuddy/accounts/update': {
+      const acc = cfg.accounts.find((a) => a.id === body.id);
+      if (!acc) return sendJson(res, 404, { ok: false, error: '账号不存在' });
+      const name = cleanText(body.name, 40);
+      if (!name) return sendJson(res, 400, { ok: false, error: '账号名称不能为空' });
+      if (cfg.accounts.some((a) => a.id !== acc.id && a.name === name)) {
+        return sendJson(res, 400, { ok: false, error: '已有同名账号' });
+      }
+      acc.name = name;
+      if (body.note !== undefined) acc.note = cleanText(body.note, 80);
+      const saved = await writeConfig(cfg);
+      return sendJson(res, 200, await payload(saved));
+    }
+    case '/api/workbuddy/accounts/remove': {
+      if (body.id === cfg.activeAccountId) return sendJson(res, 400, { ok: false, error: '当前账号不能删除，请先切换到其他账号' });
+      if (cfg.accounts.length <= 1) return sendJson(res, 400, { ok: false, error: '至少保留一个账号' });
+      const before = cfg.accounts.length;
+      cfg.accounts = cfg.accounts.filter((a) => a.id !== body.id);
+      if (cfg.accounts.length === before) return sendJson(res, 404, { ok: false, error: '账号不存在' });
+      const saved = await writeConfig(cfg);
+      return sendJson(res, 200, await payload(saved));
+    }
+    case '/api/workbuddy/accounts/quick-login': {
+      try {
+        const live = await ensureGateway();
+        if (!live) {
+          return sendJson(res, 500, { ok: false, error: 'CLI 授权通道启动超时，请再点一次「授权登录」' });
+        }
+        const r = await gatewayStartLogin(live);
+        if (!r.ok) return sendJson(res, 500, { ok: false, error: r.error });
+        return sendJson(res, 200, { ok: true, authUrl: r.authUrl });
+      } catch (e) {
+        return sendJson(res, 500, { ok: false, error: '调用 CLI 授权通道失败：' + (e?.message || '未知错误') });
+      }
+    }
+    case '/api/workbuddy/accounts/browser-login': {
+      const live = await findGateway();
+      if (!live) {
+        return sendJson(res, 400, {
+          ok: false,
+          gateway: false,
+          error: '未检测到 CLI 授权通道。请先点“一键重新授权”打开终端，再回来点“浏览器授权切换”',
+        });
+      }
+      try {
+        if (body.logout !== false) {
+          await gwFetch(live.port, '/api/v1/auth/account/logout', { method: 'POST', body: '{}' }).catch(() => {});
+          const st = await gwFetch(live.port, '/api/v1/auth/account/status', { method: 'GET' });
+          if (st.body?.data?.authenticated) {
+            return sendJson(res, 500, { ok: false, error: '退出当前 CLI 登录失败，请改用“一键重新授权”（终端）完成切换' });
+          }
+        }
+        const r = await gwFetch(live.port, '/api/v1/auth/account/login', { method: 'POST', body: '{}' });
+        const authUrl = r.body?.data?.authUrl;
+        if (!authUrl || !/^https:\/\//.test(String(authUrl))) {
+          const detail = r.body?.data?.loginError || r.body?.error || 'CLI 没有返回授权链接';
+          return sendJson(res, 500, { ok: false, error: '打开浏览器授权失败：' + detail });
+        }
+        return sendJson(res, 200, { ok: true, authUrl });
+      } catch (e) {
+        return sendJson(res, 500, { ok: false, error: '调用 CLI 授权通道失败：' + (e?.message || '未知错误') });
+      }
+    }
+    case '/api/workbuddy/accounts/activate-live': {
+      const live = await findGateway();
+      if (!live) return sendJson(res, 400, { ok: false, error: '未检测到 CLI 授权通道' });
+      const act = await activateLiveAccount(live);
+      if (!act.ok) return sendJson(res, 400, { ok: false, error: act.error });
+      return sendJson(res, 200, await payload(act.saved));
+    }
+    case '/api/workbuddy/accounts/confirm': {
+      const check = await verifyCliLogin();
+      if (!check.ok) return sendJson(res, 400, { ok: false, error: check.message });
+      const names = new Set(cfg.accounts.map((a) => a.name));
+      let n = cfg.accounts.length + 1;
+      let name = `WorkBuddy 账号 ${n}`;
+      while (names.has(name)) {
+        n += 1;
+        name = `WorkBuddy 账号 ${n}`;
+      }
+      const id = 'acc_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      const acc = { id, name, note: '已通过官方 CLI 授权', createdAt: nowIso() };
+      cfg.accounts.push(acc);
+      cfg.activeAccountId = id;
+      const saved = await writeConfig(cfg);
+      return sendJson(res, 200, await payload(saved));
+    }
+    case '/api/workbuddy/switch': {
+      const acc = cfg.accounts.find((a) => a.id === body.id);
+      if (!acc) return sendJson(res, 404, { ok: false, error: '账号不存在' });
+      cfg.activeAccountId = acc.id;
+      const saved = await writeConfig(cfg);
+      return sendJson(res, 200, await payload(saved));
+    }
+    case '/api/workbuddy/open-login': {
+      try {
+        const r = spawnLoginTerminal();
+        return sendJson(res, r.ok ? 200 : 500, r);
+      } catch (e) {
+        return sendJson(res, 500, { ok: false, error: '打开登录终端失败：' + (e?.message || '未知错误') });
+      }
+    }
+    case '/api/workbuddy/close-login': {
+      closeLoginTerminal();
+      return sendJson(res, 200, { ok: true });
+    }
+    default:
+      return sendJson(res, 404, { ok: false, error: '接口不存在' });
+  }
+}
+
+async function serveStatic(req, res, url) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('Method Not Allowed');
+  }
+  if (url.pathname === '/' || url.pathname === '/index.html') {
+    res.writeHead(302, { Location: PAGE_PATH });
+    return res.end();
+  }
+  let decoded;
+  try {
+    decoded = decodeURIComponent(url.pathname);
+  } catch {
+    res.writeHead(400);
+    return res.end('Bad Request');
+  }
+  const rel = decoded.replace(/^\/+/, '');
+  const first = rel.split('/')[0];
+  if (!ALLOWED_STATIC.includes(first)) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('Not Found');
+  }
+  const allowedRoot = path.resolve(V2_ROOT, first);
+  const file = path.resolve(V2_ROOT, rel);
+  if (file !== allowedRoot && !file.startsWith(allowedRoot + path.sep)) {
+    res.writeHead(403);
+    return res.end('Forbidden');
+  }
+  try {
+    const stat = await fsp.stat(file);
+    if (!stat.isFile()) throw new Error('not file');
+    res.writeHead(200, {
+      'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
+      'Content-Length': stat.size,
+      'Cache-Control': 'no-store',
+    });
+    if (req.method === 'HEAD') return res.end();
+    fs.createReadStream(file).pipe(res);
+  } catch {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Not Found');
+  }
+}
+
+function applyCors(req, res) {
+  const origin = req.headers.origin;
+  const allowed = new Set(['null', `http://127.0.0.1:${PORT}`, `http://localhost:${PORT}`]);
+  if (origin && !allowed.has(origin)) {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Origin not allowed');
+    return false;
+  }
+  res.setHeader('Access-Control-Allow-Origin', origin || 'null');
+  res.setHeader('Vary', 'Origin');
+  res.setHeader('Access-Control-Allow-Headers', 'content-type, x-ye17-workbench');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  return true;
+}
+
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url, `http://${HOST}:${PORT}`);
+  if (url.pathname.startsWith('/api/')) {
+    if (!applyCors(req, res)) return;
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204);
+      return res.end();
+    }
+    handleApi(req, res, url).catch((e) => {
+      if (!res.headersSent) sendJson(res, 500, { ok: false, error: '本地服务内部错误：' + (e?.message || '') });
+      else res.end();
+    });
+    return;
+  }
+  serveStatic(req, res, url);
+});
+
+server.on('error', (e) => {
+  console.error('WorkBuddy 账号配置服务启动失败：' + e.message);
+  process.exit(1);
+});
+
+server.listen(PORT, HOST, () => {
+  console.log(`WorkBuddy 账号配置服务已启动：http://${HOST}:${PORT}/`);
+  console.log('页面：M1 全景交互版 · P45 AI 配置 · WorkBuddy 账号');
+  console.log('关闭本窗口或按 Ctrl+C 停止服务（不影响已保存的账号配置）。');
+});

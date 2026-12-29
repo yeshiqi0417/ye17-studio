@@ -16,7 +16,7 @@ if(!(moveVoice(s,v,voiceSpan)||moveVoice(s,v)))return toast('请先解除锁定'
  <div className="stack"><strong>创作目标</strong><p>{context.goal}</p><strong>想说给谁听</strong><p>{context.audience||'未指定'}</p><label>我的角度<textarea value={context.angle||''} onChange={e=>set({context:{...context,angle:e.target.value}})}/></label>{context.note&&<div className="callout">{context.note}</div>}{b('创作依据',()=>info('创作依据',attached()),'soft','BookOpen')}</div>,
  <div className="stack"><h2>{s.chosenTitle||w}</h2>{b('自己写标题',()=>ask('自己写标题','标题',v=>set({titlePick:0,customTitle:v,chosenTitle:v}),s.chosenTitle||w),'soft','SquarePen')}</div>
 ]
-return <><header className="studioHead"><h1>{w}</h1>{actions(tag(s.stale?'待重新定稿':s.finalized?'定稿 v'+s.delivery?.version:'草稿 v'+(1+s.versions.length),s.stale?'amber':''),b('历史版本',()=>info('版本记录',s.versions.join('\n')||'当前为首版草稿'),'bare','History'),b(s.paused?'继续':'暂停',()=>set({paused:!s.paused}),'',s.paused?'Play':'Pause'),main('交付验收',27,'ClipboardCheck'))}</header>
+return <><header className="studioHead"><h1>{w}</h1>{actions(tag(s.stale?'待重新定稿':s.finalized?'定稿 v'+s.delivery?.version:'草稿 v'+(1+s.versions.length),s.stale?'amber':''),b('AI 分工',()=>setAiPanel(true),'soft','Users'),b('历史版本',()=>info('版本记录',s.versions.join('\n')||'当前为首版草稿'),'bare','History'),b(s.paused?'继续':'暂停',()=>set({paused:!s.paused}),'',s.paused?'Play':'Pause'),main('交付验收',27,'ClipboardCheck'))}</header>
 <div className="journey">{[['采集',7],['拆解',13],['素材',14],['选题',15],['创作',20],['录制',24],['发布',28]].map(([t,n],i)=><React.Fragment key={n}>{i>0&&I('ChevronRight',13)}<button className={i===at?'soft':'bare'} onClick={()=>n===20?set({workView:0}):go(n)}>{t}</button></React.Fragment>)}</div>
 <div className="studioGrid">
 <div className="chapter"><small>创作环节</small>{[5,0,1,6,2,3,4].map(i=><button key={i} className={view===i?'soft':'bare'} onClick={()=>set({workView:i})}>{I(sections[i][1])}{sections[i][0]}{[0,1,2,3,4].includes(i)&&track.items[i===4?5:i][2]&&I('Check',13)}</button>)}</div>
@@ -24,3 +24,4 @@ return <><header className="studioHead"><h1>{w}</h1>{actions(tag(s.stale?'待重
 <div className="draft">{scenes[view]}</div>
 <header>{view<2?<small>{input.replace(/\s/g,'').length} 字　·　约 {Math.ceil(input.length/4.2)} 秒</small>:<small>{context.project}</small>}{b('关联任务 · '+drafts.length,()=>info('本作品任务',<div className="stack">{drafts.length?drafts.map(t=><div key={t.id}>{row(t.title,t.state,b('详情',()=>go(32,{activeTaskId:t.id,taskTab:0})))}</div>):<small>本作品还没有关联任务。</small>}{b('新建本环节任务',()=>go(31,{taskKind:'作品',taskWork:s.workIds[s.work],taskStage:view===5?201:view===6?251:step,taskDrawer:true}),'soft','Plus')}</div>),'bare','ListChecks')}</header></section>
 {assistantPanel()}</div></>
+
