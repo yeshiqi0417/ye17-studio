@@ -275,7 +275,7 @@ async function gatewayStartLogin(live) {
       return { ok: false, error: '退出当前 CLI 登录失败，请稍后重试' };
     }
   }
-  const r = await gwFetch(live.port, '/api/v1/auth/account/login', { method: 'POST', body: '{}' });
+  const r = await gwFetch(live.port, '/api/v1/auth/account/login', { method: 'POST', body: JSON.stringify({ method: 'internal' }) });
   const authUrl = r.body?.data?.authUrl;
   if (!authUrl || !/^https:\/\//.test(String(authUrl))) {
     const detail = r.body?.data?.loginError || r.body?.error || 'CLI 没有返回授权链接';
@@ -401,7 +401,7 @@ async function handleApi(req, res, url) {
             return sendJson(res, 500, { ok: false, error: '退出当前 CLI 登录失败，请改用“一键重新授权”（终端）完成切换' });
           }
         }
-        const r = await gwFetch(live.port, '/api/v1/auth/account/login', { method: 'POST', body: '{}' });
+        const r = await gwFetch(live.port, '/api/v1/auth/account/login', { method: 'POST', body: JSON.stringify({ method: 'internal' }) });
         const authUrl = r.body?.data?.authUrl;
         if (!authUrl || !/^https:\/\//.test(String(authUrl))) {
           const detail = r.body?.data?.loginError || r.body?.error || 'CLI 没有返回授权链接';
