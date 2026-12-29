@@ -146,3 +146,13 @@ test('任务创建后修改素材依据会提示输入变化',()=>{
  assert.ok(!f.content().includes('作品输入已变化'))
  f.input('sourceEvidence',{note:'新增的本人依据',refsKey:'[]'});assert.ok(f.content().includes('作品输入已变化'))
 })
+test('任务创建后新增待确认意见须提示输入变化',()=>{
+ const f=fixture();f.render(5);f.input('goal','作品');f.click('创建并开始');f.render(31);f.click('新建任务');f.input('taskKind','作品');f.input('taskDesc','编写内容');f.click('加入队列');f.render(32)
+ assert.ok(!f.content().includes('作品输入已变化'))
+ f.input('opinions',[{id:'new',step:23,scope:'开头',raw:'调整开头',clean:'调整开头',status:'待确认'}]);assert.ok(f.content().includes('作品输入已变化'))
+})
+
+test('任务创建时已有未确认意见，验收仍要求核对',()=>{
+ const f=fixture();f.render(5);f.input('goal','作品');f.click('创建并开始');f.input('opinions',[{id:'p',step:23,clean:'稍后修改',status:'待确认'}]);f.render(31);f.click('新建任务');f.input('taskKind','作品');f.input('taskDesc','处理作品');f.click('加入队列')
+ const id=f.s.activeTaskId;f.input('tasks',f.s.tasks.map(t=>t.id===id?{...t,state:'待验收'}:t));f.render(32);f.click('验收通过');assert.equal(f.s.tasks.find(t=>t.id===id).state,'待验收');assert.ok(f.content().includes('仍有待确认意见'))
+})

@@ -78,3 +78,11 @@ test('任务输入快照隔离原数据，旧格式兼容，规则与锁句改�
  assert.equal(taskInputChanged({script:'稿',voice:'播'},doc),false)
  doc.context=snap.context;doc.activeRules=[{text:'新规则'}];assert.equal(taskInputChanged(snap,doc),true)
 })
+
+test('旧意见快照兼容，新增意见及状态变化触发复核',async()=>{
+ const {taskInput,taskInputChanged}=await state
+ const doc={script:'稿',opinions:[{id:'1',step:23,clean:'改开头',scope:'开头',status:'已应用'}]}
+ assert.equal(taskInputChanged({opinions:[{id:'1',step:23,clean:'改开头',scope:'开头'}]},doc),false)
+ const snap=taskInput(doc);doc.opinions.push({id:'2',step:24,clean:'改结尾',scope:'结尾',status:'待确认'});assert.equal(taskInputChanged(snap,doc),true)
+ const pending=taskInput(doc);doc.opinions[1].status='已应用';assert.equal(taskInputChanged(pending,doc),true)
+})

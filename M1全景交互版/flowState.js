@@ -99,11 +99,17 @@ export function voiceValid(s){
 }
 
 export function taskInput(doc){
-  return JSON.parse(JSON.stringify({script:doc.script||'',voice:doc.voice??null,context:doc.context??null,sourceEvidence:doc.sourceEvidence??null,locks:doc.locks||[],voiceLocks:doc.voiceLocks||[],rules:doc.activeRules||[],title:doc.chosenTitle??null,cover:doc.coverApplied??null,coverDrafts:doc.coverDrafts??null,shots:doc.shots||{},releaseInputs:{channels:Object.fromEntries(Object.entries(doc.channelEdits||{}).map(([k,v])=>[k,{title:v.title||'',body:v.body||'',tags:v.tags||'',pinned:v.pinned||'',summary:v.summary||'',link:v.link||'',coverRatio:v.coverRatio||'',version:v.version??null}])),deliveryVersion:doc.finalized?doc.delivery?.version??null:null,video:doc.videoRecord?{path:doc.videoRecord.path,version:doc.videoRecord.version}:null},opinions:(doc.opinions||[]).filter(o=>o.status==='已应用').map(o=>({id:o.id,step:o.step,clean:o.clean,scope:o.scope}))}))
+  return JSON.parse(JSON.stringify({script:doc.script||'',voice:doc.voice??null,context:doc.context??null,sourceEvidence:doc.sourceEvidence??null,locks:doc.locks||[],voiceLocks:doc.voiceLocks||[],rules:doc.activeRules||[],title:doc.chosenTitle??null,cover:doc.coverApplied??null,coverDrafts:doc.coverDrafts??null,shots:doc.shots||{},releaseInputs:{channels:Object.fromEntries(Object.entries(doc.channelEdits||{}).map(([k,v])=>[k,{title:v.title||'',body:v.body||'',tags:v.tags||'',pinned:v.pinned||'',summary:v.summary||'',link:v.link||'',coverRatio:v.coverRatio||'',version:v.version??null}])),deliveryVersion:doc.finalized?doc.delivery?.version??null:null,video:doc.videoRecord?{path:doc.videoRecord.path,version:doc.videoRecord.version}:null},opinions:(doc.opinions||[]).filter(o=>['已应用','待确认'].includes(o.status)).map(o=>({id:o.id,step:o.step,clean:o.clean,scope:o.scope,status:o.status,raw:o.raw??null,replacement:o.replacement??null,keep:!!o.keep,targetKind:o.targetKind??null,coverPanel:o.coverPanel??null,relPlat:o.relPlat??null,quote:o.quote??null,offset:o.offset??null}))}))
 }
 export function taskInputChanged(snapshot,doc){
   const current=taskInput(doc)
-  return Object.keys(snapshot).some(key=>JSON.stringify(snapshot[key])!==JSON.stringify(current[key]))
+  return Object.keys(snapshot).some(key=>{
+    if(key==='opinions'&&Array.isArray(snapshot[key])){
+      const before=snapshot[key],after=current[key]
+      return before.length!==after.length||before.some((op,i)=>Object.keys(op).some(field=>JSON.stringify(op[field])!==JSON.stringify(after[i]?.[field])))
+    }
+    return JSON.stringify(snapshot[key])!==JSON.stringify(current[key])
+  })
 }
 
 export function reduce(old,change){
