@@ -146,9 +146,11 @@ export function reduce(old,change){
     }
     next.lockRanges=ranges
   }
+  const appliedOpinions=items=>(items||[]).filter(o=>o.status==='已应用')
+  const appliedOpinionsChanged=patch.opinions!==undefined&&patch.work===undefined&&JSON.stringify(appliedOpinions(patch.opinions))!==JSON.stringify(appliedOpinions(old.opinions))
   const contextChanged=patch.context!==undefined&&patch.work===undefined&&JSON.stringify(patch.context)!==JSON.stringify(old.context)
   if (contextChanged && !('sourceEvidence' in patch)) next.sourceEvidence=null
-  if(patch.work===undefined&&(contextChanged||Object.keys(patch).some(k=>['script','voice','titlePick','coverPick','coverApplied','chosenTitle','shots','reviewReject','sourceEvidence','locks','voiceLocks','coverRatio','coverTpl','ratio','instruction'].includes(k)&&patch[k]!==old[k]))){
+  if(patch.work===undefined&&(contextChanged||appliedOpinionsChanged||Object.keys(patch).some(k=>['script','voice','titlePick','coverPick','coverApplied','chosenTitle','shots','reviewReject','sourceEvidence','locks','voiceLocks','coverRatio','coverTpl','ratio','instruction'].includes(k)&&patch[k]!==old[k]))){
     if(old.finalized||old.relExported)Object.assign(next,{stale:true,finalized:false,relExported:false})
   }
   const result={...next,...patch,docs}

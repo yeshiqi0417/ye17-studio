@@ -156,3 +156,10 @@ test('任务创建时已有未确认意见，验收仍要求核对',()=>{
  const f=fixture();f.render(5);f.input('goal','作品');f.click('创建并开始');f.input('opinions',[{id:'p',step:23,clean:'稍后修改',status:'待确认'}]);f.render(31);f.click('新建任务');f.input('taskKind','作品');f.input('taskDesc','处理作品');f.click('加入队列')
  const id=f.s.activeTaskId;f.input('tasks',f.s.tasks.map(t=>t.id===id?{...t,state:'待验收'}:t));f.render(32);f.click('验收通过');assert.equal(f.s.tasks.find(t=>t.id===id).state,'待验收');assert.ok(f.content().includes('仍有待确认意见'))
 })
+
+test('撤回已应用意见后原定稿待复核，历史快照保留',()=>{
+ const f=fixture();f.render(5);f.input('goal','作品');f.click('创建并开始')
+ const op={id:'o',step:23,scope:'开头',raw:'注意语气',clean:'注意语气',status:'已应用'}
+ f.input('opinions',[op]);f.input('delivery',{version:1,opinions:[{...op}]});f.input('finalized',true);f.input('relExported',true);f.render(22);f.click('撤回要求');f.save()
+ assert.equal(f.s.opinions[0].status,'已撤回');assert.equal(f.s.finalized,false);assert.equal(f.s.relExported,false);assert.equal(f.s.delivery.opinions[0].status,'已应用')
+})

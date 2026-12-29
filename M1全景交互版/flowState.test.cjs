@@ -86,3 +86,17 @@ test('旧意见快照兼容，新增意见及状态变化触发复核',async()=>
  const snap=taskInput(doc);doc.opinions.push({id:'2',step:24,clean:'改结尾',scope:'结尾',status:'待确认'});assert.equal(taskInputChanged(snap,doc),true)
  const pending=taskInput(doc);doc.opinions[1].status='已应用';assert.equal(taskInputChanged(pending,doc),true)
 })
+test('撤回已定稿时生效的意见应使定稿和发布包待复核',async()=>{
+ const {reduce}=await state
+ const opinion={id:'op1',step:23,clean:'保留重点',status:'已应用'}
+ const old={...base,opinions:[opinion],delivery:{version:1,opinions:[{...opinion}]},relPackages:[{number:1}]}
+ const changed=reduce(old,{opinions:[{...opinion,status:'已撤回'}]})
+ assert.equal(changed.finalized,false);assert.equal(changed.relExported,false);assert.equal(changed.stale,true)
+ assert.equal(changed.delivery.opinions[0].status,'已应用');assert.equal(changed.relPackages.length,1)
+})
+test('未采纳待确认意见不使已定稿失效',async()=>{
+ const {reduce}=await state
+ const old={...base,opinions:[{id:'p',status:'待确认',clean:'建议'}]}
+ const changed=reduce(old,{opinions:[{id:'p',status:'未采用',clean:'建议'}]})
+ assert.equal(changed.finalized,true);assert.equal(changed.relExported,true)
+})
