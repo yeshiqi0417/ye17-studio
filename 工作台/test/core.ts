@@ -485,6 +485,26 @@ run("S01 采集来源只做本机登记并校验输入", (s) => {
   removeSource(s, a.id);
   assert.equal(listSources(s).length, 1);
 });
+run("S06 分享口令文本可整段粘贴：提取链接、识别平台、自动标题", (s) => {
+  const share = "4.82 PxS:/ H@V.Lj :2pm 01/25 vibe知识大赏｜手把手教你设计专属个人IP形象！ # vibe知识大赏 # IP设计 # 角色设计 # ai教程 # 抖音精选app  https://v.douyin.com/KL6xNr-8hLA/ 复制此链接，打开Dou音搜索，直接观看视频！";
+  const a = addSource(s, { url: share });
+  assert.equal(a.url, "https://v.douyin.com/KL6xNr-8hLA/");
+  assert.equal(a.platform, "抖音");
+  assert.equal(a.title, "vibe知识大赏｜手把手教你设计专属个人IP形象！");
+  const b = addSource(s, { title: "短链带口令尾缀", url: "https://v.douyin.com/abc123/3.05/" });
+  assert.equal(b.url, "https://v.douyin.com/abc123/");
+  assert.equal(b.platform, "抖音");
+  const c = addSource(s, { title: "小红书链接", url: "https://www.xiaohongshu.com/explore/123" });
+  assert.equal(c.platform, "小红书");
+  const e = addSource(s, { title: "中文夹链接", url: "看看这个 https://v.douyin.com/abcDEF/ 复制打开抖音" });
+  assert.equal(e.url, "https://v.douyin.com/abcDEF/");
+  const d = addSource(s, { title: "未知站点", url: "https://example.com/x" });
+  assert.equal(d.platform, "其他");
+  assert.throws(() => addSource(s, { title: "x", url: "只有文字没有链接" }), /未找到链接/);
+  assert.throws(() => addSource(s, { url: "只有文字没有链接" }), /未找到链接/);
+  assert.throws(() => addSource(s, {}), /请填写来源标题/);
+  assert.throws(() => addSource(s, { url: "https://v.douyin.com/a/" + "b".repeat(600) }), /链接不能超过/);
+});
 run("M01 素材新建、编辑、删除与来源关联", (s) => {
   const src = addSource(s, { title: "参考来源" });
   assert.throws(() => addMaterial(s, { text: "" }), /请填写素材内容/);

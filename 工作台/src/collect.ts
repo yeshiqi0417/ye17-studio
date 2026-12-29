@@ -40,14 +40,56 @@ const rows = (s: Space, table: string) =>
     at: String(r.at),
   }));
 
+// 分享文本里只取 ASCII 可见字符组成的链接，避免把后面的中文一起吞进来
+const SHARE_URL_RE = /https?:\/\/[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]+/i;
+/** 从链接或整段分享口令中取出第一个 http(s) 链接；取不到返回空串。 */
+export function extractShareUrl(text: string): string {
+  const m = SHARE_URL_RE.exec(text || "");
+  if (!m) return "";
+  let url = m[0].replace(/[.,;:!?)\]}]+$/, "");
+  // 抖音/快手短链偶尔被口令数字尾缀粘在一起（如 /3.05、/7.46），只保留短链本身
+  const short = /^(https?:\/\/(?:v\.douyin\.com|v\.kuaishou\.com)\/[A-Za-z0-9_-]+)\/\d+(?:\.\d+)?\/?$/i.exec(url);
+  if (short) url = short[1] + "/";
+  return url;
+}
+/** 按域名识别平台；认不出返回空串。 */
+export function detectSourcePlatform(url: string): string {
+  let host = "";
+  try {
+    host = new URL(url).hostname.toLowerCase().replace(/\.$/, "");
+  } catch {
+    return "";
+  }
+  const is = (d: string) => host === d || host.endsWith("." + d);
+  if (is("douyin.com") || is("iesdouyin.com")) return "抖音";
+  if (is("xiaohongshu.com") || is("xhslink.com")) return "小红书";
+  if (is("bilibili.com") || is("b23.tv") || is("bili2233.cn")) return "B站";
+  if (host === "mp.weixin.qq.com") return "公众号";
+  if (host === "channels.weixin.qq.com") return "视频号";
+  return "";
+}
+/** 标题留空时，从分享口令里截取：去掉口令前缀、链接、话题尾巴和复制提示。 */
+export function titleFromShare(text: string): string {
+  const t = String(text || "");
+  let head = (t.split(/复制此链接|打开(?:Dou音|抖音|小红书|微信)[^#\n]*|直接观看/)[0] ?? t).split(/[#＃]/)[0] ?? t;
+  head = head.replace(new RegExp(SHARE_URL_RE.source, "gi"), " ").trim();
+  const tokens = head.split(/\s+/);
+  while (tokens.length && /^[\x21-\x7e]+$/.test(tokens[0]!)) tokens.shift();
+  return tokens.join(" ").replace(/\s+/g, " ").trim().slice(0, 200);
+}
+
 export function listSources(s: Space): Source[] {
   return rows(s, "sources") as Source[];
 }
 export function addSource(s: Space, input: Record<string, unknown>): Source {
-  const title = str(input.title, "来源标题", 200, true);
-  const url = str(input.url, "链接", 500, false);
-  if (url && !/^https?:\/\/\S+$/i.test(url)) throw Error("链接需以 http:// 或 https:// 开头");
-  const platform = str(input.platform, "平台", 20, false) || "其他";
+  const raw = str(input.url, "链接", 2000, false);
+  const url = raw ? extractShareUrl(raw) : "";
+  if (raw && !url) throw Error("未找到链接：分享文本或链接里要有 http:// 或 https:// 开头的链接");
+  if (url.length > 500) throw Error("链接不能超过 500 字");
+  let title = str(input.title, "来源标题", 200, false);
+  if (!title && raw) title = titleFromShare(raw);
+  if (!title) throw Error("请填写来源标题");
+  const platform = str(input.platform, "平台", 20, false) || detectSourcePlatform(url) || "其他";
   if (!(SOURCE_PLATFORMS as readonly string[]).includes(platform)) throw Error("不支持的平台");
   const note = str(input.note, "备注", 2000, false);
   const src: Source = { id: randomUUID(), title, url, platform, note, at: now() };

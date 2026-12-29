@@ -17,6 +17,18 @@ function busyAct(setBusy, setMsg, fn) {
 }
 
 /* ============ 采集 · 来源登记（P07） ============ */
+function detectSharePlatform(text) {
+  const m = /https?:\/\/([A-Za-z0-9.-]+)/.exec(text || '');
+  if (!m) return '';
+  const host = m[1].toLowerCase();
+  const is = d => host === d || host.endsWith('.' + d);
+  if (is('douyin.com') || is('iesdouyin.com')) return '抖音';
+  if (is('xiaohongshu.com') || is('xhslink.com')) return '小红书';
+  if (is('bilibili.com') || is('b23.tv')) return 'B站';
+  if (host === 'mp.weixin.qq.com') return '公众号';
+  if (host === 'channels.weixin.qq.com') return '视频号';
+  return '';
+}
 export function RealCollect({ go }) {
   const [sources, setSources] = useState([]), [materials, setMaterials] = useState([]), [form, setForm] = useState({ title: '', url: '', platform: '抖音', note: '' });
   const [busy, setBusy] = useState(false), [msg, setMsg] = useState('');
@@ -26,8 +38,9 @@ export function RealCollect({ go }) {
   const remove = id => busyAct(setBusy, setMsg, async () => { await api('/api/source/remove', { id }); await load(); setMsg('已删除来源登记；已生成的素材不受影响。'); })();
   const toMaterial = s => busyAct(setBusy, setMsg, async () => { await api('/api/material/add', { text: s.title + (s.note ? '：' + s.note : ''), kind: '参考', sourceId: s.id }); await load(); setMsg('已存为参考素材，可在素材库组合。'); })();
   const fromSource = id => materials.filter(m => m.sourceId === id).length;
+  const onUrl = e => { const v = e.target.value; const p = detectSharePlatform(v); setForm(f => ({ ...f, url: v, platform: p || f.platform })); };
   return <>
-    <div className="callout"><strong>真实工作区 · 采集来源</strong> · 这里只在本机登记你找到的来源（标题、链接、备注），不自动抓取、不下载平台内容，也不联网校验链接。</div>
+    <div className="callout"><strong>真实工作区 · 采集来源</strong> · 这里只在本机登记你找到的来源（标题、链接、备注），不自动抓取、不下载平台内容，也不联网校验链接。可以整段粘贴分享口令，会自动取出里面的链接。</div>
     <header className="studioHead"><div><h1>采集 · 来源登记</h1><p>把刷到的好内容记下来，再带到素材库组合。</p></div><div className="actions"><button onClick={() => go(14)}>素材库</button><button onClick={() => go(4)}>作品中心</button></div></header>
     <Msg text={msg} />
     <div className="split">
@@ -38,11 +51,12 @@ export function RealCollect({ go }) {
         </div>) : <p>还没有登记来源。</p>}
       </section>
       <section className="box"><header><h3>登记一个来源</h3></header><div className="stack">
-        <label>来源标题<input value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} placeholder="例如：一条讲构图减法的视频" /></label>
+        <label>来源标题<input value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} placeholder="留空则从分享口令里截取" /></label>
         <label>平台<select value={form.platform} onChange={e => setForm({ ...form, platform: e.target.value })}>{PLATFORMS.map(x => <option key={x}>{x}</option>)}</select></label>
-        <label>链接（可选）<input value={form.url} onChange={e => setForm({ ...form, url: e.target.value })} placeholder="https://..." /></label>
+        <label>链接或分享口令（可选）<input value={form.url} onChange={onUrl} placeholder="粘贴 https:// 链接，或整段粘贴抖音/小红书分享口令" /></label>
         <label>备注（可选）<textarea value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} placeholder="这条内容值得借鉴的点" /></label>
-        <button className="primary" disabled={busy || !form.title.trim()} onClick={add}>登记来源</button>
+        <small>整段粘贴也能用：只取里面第一个链接存库，平台按域名识别，标题留空时自动截取；仍然只在本机登记、不联网。</small>
+        <button className="primary" disabled={busy || (!form.title.trim() && !form.url.trim())} onClick={add}>登记来源</button>
       </div></section>
     </div>
   </>;
