@@ -1,3 +1,4 @@
+return <RealRelease go={go} />
 const index=s.relPlat||0,platform=channels[index],version=s.delivery?.version||0
 const spec=['16:9','3:4 或 4:3','3:4','3:4 与 4:3','900×383 宽图']
 const data=s.channelEdits||{},old=data[index],locked=old?.locked

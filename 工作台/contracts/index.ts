@@ -42,6 +42,10 @@ export interface Task {
   required: string[];
   output: "out";
   constraints: string[];
+  feedback?: string;
+  instructions?: string[];
+  sourceVersion?: string;
+  affected?: string[];
 }
 export interface Review {
   task: string;
@@ -58,8 +62,9 @@ export interface Intent {
   instruction: string;
   privacy: Privacy;
   order: number;
-  action: "预约" | "继续" | "锁定" | "解锁" | "修改";
+  action: "预约" | "继续" | "锁定" | "解锁" | "修改" | "撤回";
   actor: "本人" | "AI";
+  targetId?: string;
 }
 export interface Binding {
   id: string;

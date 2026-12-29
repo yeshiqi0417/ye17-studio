@@ -52,7 +52,7 @@ const renderTask=t=>{
  {actions(b('手动任务包',detail,'','FolderOpen'),work>=0&&b('回原作品',()=>act(20),'bare','Film'),['已完成','失败','已取消'].includes(t.state)&&b('删除记录',()=>confirm('删除任务记录','只移除这条演示任务。',()=>set({tasks:tasks.filter(j=>t!==j),taskExpanded:null}),'删除'),'bare','Trash2'))}
  </div>}</article>
 }
-return <><header className="queueHead"><h1>任务中心</h1>
+return <><RealWork page={31} go={go} /><header className="queueHead"><h1>任务中心</h1>
 {actions(b(s.pollPaused?'继续轮询':'暂停轮询',()=>set({pollPaused:!s.pollPaused}),'bare',s.pollPaused?'Play':'Pause'),b('立即刷新',pollQueue,'bare','RefreshCw'),main('新建任务',()=>set({taskDrawer:true}),'Plus'))}</header>
 <div className="taskCategories">{kinds.map((k,i)=><button key={k} aria-pressed={(s.taskSrc||0)===i} onClick={()=>set({taskSrc:i,taskFilter:'全部'})}><strong>{['总览','作品任务','工作台改进','外部项目'][[0,2,1,3][i]]}</strong><small>未结束 {tasks.filter(t=>unfinished(t)&&(i===0||t.kind===k)).length}</small></button>)}</div>
 <section className="queue">
@@ -80,3 +80,4 @@ return <><header className="queueHead"><h1>任务中心</h1>
 </div>
 <div className="actions end">{b('暂存并关闭',()=>set({taskDrawer:false}),'bare')}{main('加入队列',submit,'Send',!s.taskDesc?.trim()||kind==='作品'&&!workId)}</div>
 </dialog>}</>
+

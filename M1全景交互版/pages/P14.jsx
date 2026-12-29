@@ -1,3 +1,4 @@
+return <RealMaterials go={go} />
 const base=[{t:'开头先给结果，再回到起点',k:'结构',src:0,use:3,ev:'00:02'},{t:'用低饱和底色托住主角',k:'视频风格',src:0,use:2,ev:'00:08'},{t:'先展示问题，再给三步方法',k:'结构',src:1,use:5,ev:'00:21'},{t:'观众常问：角色会不会显得假？',k:'观众问题',src:2,use:1,ev:'00:29'},{t:'我的观点：先立角色，再谈风格',k:'个人观点',src:-1,use:0,ev:'本人陈述'}]
 const all=uniq([...s.materials.map((m,i)=>({...m,k:m.type||m.k,id:m.id||'manual-'+m.t+'-'+m.src,ev:m.ev||'手动记录'})),...(s.clean?[]:base.map((x,i)=>({...x,id:['0:0','0:1','1:3','sample3','sample4'][i],time:Number(x.ev.slice(-2))||0})))]).map(x=>({...x,note:s['note:'+x.id]??x.note}))
 const filter=s.matType||'全部',items=all.filter(x=>(filter==='全部'||x.k===filter)&&(x.t+x.k+(authors[x.src]||'本人')+(x.note||'')).includes(s.matQ||''))

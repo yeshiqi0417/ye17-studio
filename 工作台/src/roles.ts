@@ -1,0 +1,16 @@
+import { spawnSync } from 'node:child_process';
+import { dirname } from 'node:path';
+import { parseCodexEvents } from './codex.js';
+import { parseResultEvent } from './workbuddy.js';
+import { fileURLToPath } from 'node:url';
+function requireWorkBuddySafety():void { throw Error('WorkBuddy 后台调用已暂停：桌面端登录隔离尚未验证'); }
+export function invokeRole(role:'codex'|'workbuddy'|'harness',prompt:string,cwd:string) {
+ if(role==='workbuddy')requireWorkBuddySafety();
+ const started=Date.now(); const env={...process.env}; delete env.NODE_TLS_REJECT_UNAUTHORIZED;
+ let out:ReturnType<typeof spawnSync>;
+ if(role==='codex') { const bin=process.env.YE17_CODEX_BIN||'C:\\Users\\Administrator\\AppData\\Local\\Programs\\OpenAI\\Codex\\bin\\codex.exe'; out=spawnSync(bin,['exec','--sandbox','read-only','--skip-git-repo-check','-C',cwd,'--color','never','--json','-'],{cwd,input:prompt,encoding:'utf8',timeout:240000,maxBuffer:16*1024*1024,windowsHide:true,env}); }
+ else if(role==='workbuddy') {const node=process.env.YE17_WB_NODE||'C:\\Users\\Administrator\\.workbuddy\\binaries\\node\\versions\\22.23.4-6\\node.exe',cli=process.env.YE17_WB_CLI||'D:\\tool\\NodeJs\\node_global\\node_modules\\@tencent-ai\\codebuddy-code\\bin\\codebuddy';const sys=process.env.SystemRoot||'C:\\Windows';const clean={SystemRoot:sys,windir:sys,TEMP:process.env.TEMP||'',TMP:process.env.TMP||'',USERPROFILE:process.env.USERPROFILE||'C:\\Users\\Administrator',APPDATA:process.env.APPDATA||'',LOCALAPPDATA:process.env.LOCALAPPDATA||'',HOME:process.env.HOME||process.env.USERPROFILE||'C:\\Users\\Administrator',PATH:[dirname(node),sys+'\\System32',sys].join(';'),CODEBUDDY_SKIP_GIT_BASH_CHECK:'1'};out=spawnSync(node,[cli,'-p',prompt,'--tools','','--output-format','json'],{cwd,encoding:'utf8',timeout:180000,maxBuffer:16*1024*1024,windowsHide:true,env:clean});}
+ else { const bin=process.env.YE17_DSH_BIN||'D:\\Program Files\\DeepSeek Harness\\resources\\runtime\\cli\\bin\\dsh.cmd',patch=process.env.YE17_DSH_PATCH||fileURLToPath(new URL('../../executors/harness-patch.yml',import.meta.url));const cmd=`""${bin}" --profile headless --patch "${patch}" --permission-mode read-only --json -"`;out=spawnSync(process.env.ComSpec||'cmd.exe',['/d','/s','/c',cmd],{cwd,input:prompt,encoding:'utf8',windowsVerbatimArguments:true,timeout:180000,maxBuffer:16*1024*1024,windowsHide:true,env});}
+ if(out.error)throw Error(role+' 启动或执行超时：'+out.error.message);const stdout=String(out.stdout||''),stderr=String(out.stderr||'');if(out.status!==0)throw Error(role+' 执行失败：'+(stderr||stdout).slice(-500));
+ let text='',sessionId:string|null=null;if(role==='codex'){const x=parseCodexEvents(stdout);text=x.text;sessionId=x.sessionId;}else if(role==='workbuddy'){if(/Authentication required/i.test(stdout+'\n'+stderr))throw Error('WorkBuddy CLI 授权失效，请通过官方登录流程重新授权');try{const x=parseResultEvent(stdout);text=x.text;sessionId=x.sessionId;}catch(e){throw Error((e instanceof Error?e.message:String(e))+(stderr?'；stderr：'+stderr.slice(-400):''));}}else{for(const line of stdout.split(/\r?\n/)){try{const ev=JSON.parse(line);if(ev.type==='final'&&ev.reason?.kind==='completed'&&ev.text){text=ev.text;sessionId=ev.sessionId||null}}catch{}}if(!text)throw Error('Harness 未返回完成事件：'+(stderr||stdout).slice(-300));}return {text,sessionId,durationMs:Date.now()-started};
+}

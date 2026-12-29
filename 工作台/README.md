@@ -1,6 +1,6 @@
 # 创作者工作台 V2 · M0
 
-Windows x64 本地开发骨架。独立产品仓库、空白个人工作区、七种核心对象、SQLite 流程、文件版本和离线样例。还没有网页界面或在线创作服务。
+Windows x64 本地开发骨架。独立产品仓库、空白个人工作区、七种核心对象、SQLite 流程、文件版本和离线样例。已提供本地网页用于真实作品主流程；其他原型页面尚未接入。
 
 ## 本地验证
 
@@ -50,3 +50,11 @@ M0 只验证结构和本地规则。未测试真实上传、断电损坏、模�
 - 封面：与 Harness 共用 `cover.ts` 的真实模板封面。
 - 跑一条真实任务：`npm.cmd run codex:demo`（可用 `--root <目录>` 指定）；本机 Codex 配额不足时会明确报错并保留原始错误信息。
 - 环境变量：`YE17_CODEX_BIN` 可覆盖 Codex 可执行文件路径。
+
+## 本地真实工作台与采集/素材/发布
+
+- `src/server.ts`：本地服务（默认 `http://127.0.0.1:8790/`，工作区 `../个人工作区`，可用 `YE17_PORT`、`YE17_WORKSPACE` 覆盖），提供作品/任务/验收、原稿与候选编辑，以及采集/素材/发布接口；同时托管 `M1全景交互版` 原型，其中 P04/P05/P07/P14/P20/P22/P27/P28/P31/P32 为真实页面。派单子进程以独立进程组（`detached` + `unref`）启动，服务被杀后任务继续执行；重启后可见待验收，或按完整回执手动回收，不自动重派。
+- `src/collect.ts`：采集来源登记（只在本机记录，不联网抓取、不下载）、素材新建/编辑/删除、组合保存为快照（`sources` / `materials` / `combos` 表）。接口：`GET /api/sources`、`GET /api/materials`、`POST /api/source/add|remove`、`/api/material/add|update|remove`、`/api/combo/save|remove`。
+- `src/release.ts`：发布材料只认本人定稿、文件完整且未过期的版本；五平台（B站/抖音/小红书/视频号/公众号）草稿与核对、成片登记（换片后全部平台需重新核对）、五平台核对后组装发布包，写入 `作品/<作品id>/06_发布包/发布包-N.json|md` 快照、登记手动发布的链接。不登录平台、不上传、不代发。接口：`GET /api/release?work=`、`POST /api/release/draft|check|video|publish|package`。
+- 所有写接口需要 `X-Ye17-Workbench: 1` 与同源 `Origin`，否则 403。详细验收见仓库根目录《真实执行端全链路与采集素材发布验收.md》。
+- 测试脚本：`npm.cmd test`（核心规则 46 项）、`npm.cmd run test:browser`、`npm.cmd run test:library`（P07/P14/P28 页面全流程 + 390px）、`npm.cmd run test:audit`（45 页 × 5 视口溢出/挤压审计，可加 `-- --real --shot`）、`npm.cmd run test:real`（真实调用 Harness/Codex，消耗配额，输出真实执行端全链路结果）。

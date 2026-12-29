@@ -1,3 +1,4 @@
+return <RealWork page={27} go={go} />
 const text=s.script||'',voice=s.voice??text,lines=voice.split('\n').filter(Boolean),missing=lines.filter((line,i)=>{const r=s.shots?.['S'+String(i+1).padStart(2,'0')];return !r?.file||r.line!==line||r.needsReview})
 const files=['内容稿','口播稿','标题','封面','镜头表','素材引用'],targets=[23,24,25,25,26,26]
 const coverCurrent=!!(s.coverChosen&&s.coverApplied&&s.coverApplied.baseText===text&&s.coverApplied.baseTitle===(s.chosenTitle||w))
@@ -21,3 +22,4 @@ return <>{title('版本对比与交付验收',w,actions(b('返回作品',20,'','
 {s.paused&&b('继续作品',()=>set({paused:false}))}
 {main(s.finalized?'去发布准备':ok?'本人定稿':'定稿（需先补齐）',s.finalized?28:finalize,'Signature',!ok)}
 </section>{box('定稿快照',<div className="stack">{[...(s.deliveryHistory||[]),...(s.delivery?[s.delivery]:[])].reverse().map(v=><div key={v.version}>{row('定稿 v'+v.version,v.title+' · '+(s.delivery?.version===v.version&&!s.stale?'当前版本':'历史版本'),actions(b('查看',()=>info('定稿 v'+v.version,<div className="stack"><strong>{v.title}</strong><p style={{whiteSpace:'pre-wrap'}}>{v.text}</p><small>口播 · {v.voice}</small><small>封面 · {v.coverApplied?.ratio||'未记录'}　/　镜头 · {Object.keys(v.shots||{}).length} 项</small></div>),'bare','Eye'),b('恢复为候选',()=>restore(v,'定稿 v'+v.version),'bare','RotateCcw')),'History')}</div>)}{!s.delivery&&<small>尚无定稿快照</small>}{(s.candidateBackups||[]).map(v=><div key={v.id}>{row('编辑稿备份 '+v.id,v.title,b('恢复为候选',()=>restore(v,'编辑稿 '+v.id),'bare','RotateCcw'),'History')}</div>)}</div>)}</div></div></>
+

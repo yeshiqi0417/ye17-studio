@@ -3,7 +3,7 @@
 import { writeFileSync as write, readFileSync as read } from "node:fs";
 import { join } from "node:path";
 import { draft, folder, job, work } from "./core.js";
-import type { Space } from "./workspace.js";
+import { digest, type Space } from "./workspace.js";
 import { renderCoverSet } from "./cover.js";
 
 export const DELIVERABLE_NAMES = [
@@ -73,9 +73,17 @@ export function prepareTask(
 ) {
   const { task: t, state } = job(s, id);
   if (state !== "执行中") throw Error("任务不在执行中：" + state);
+  if (t.executor !== executor) throw Error("任务执行端与派单不一致");
   const w = work(s, t.work);
   if (!w.allowExternal) throw Error("作品未开启外发授权");
-  return { t, w, prompt: buildPrompt(w.title, read(draft(s, w.id), "utf8"), t.constraints), dir: folder(s, id) };
+  const sourceBytes = read(draft(s, w.id));
+  if (digest(sourceBytes) !== t.inputHash || w.revision !== t.revision) throw Error("原稿或意见已变化，请重新派单");
+  const source = sourceBytes.toString("utf8");
+  const outbound = [w.title, source, t.feedback || "", ...(t.instructions || []), ...t.constraints].join("\n");
+  if (w.notes.some(n => n.privacy !== "可公开" && n.original && outbound.includes(n.original))) throw Error("本次外发内容包含仅本人资料，请先调整原稿或意见");
+  const feedback = t.feedback ? "\n\n本人退回意见：" + t.feedback : "";
+  const instructions = t.instructions?.length ? "\n\n本人补充要求：\n" + t.instructions.map(x => "- " + x).join("\n") : "";
+  return { t, w, source, prompt: buildPrompt(w.title, source, t.constraints) + feedback + instructions, dir: folder(s, id) };
 }
 
 export type ExecutorMeta = {

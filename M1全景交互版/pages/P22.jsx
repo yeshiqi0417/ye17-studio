@@ -1,3 +1,4 @@
+return <RealWork page={22} go={go} />
 const i=s.opCur??0,o=s.opinions[i],at=o?.step||s.returnTo||23
 const revise=patch=>set({opinions:s.opinions.map((v,j)=>j===i?{...v,...patch}:v)})
 const zones=o?.quote?['选区']:['开头','结尾','当前步骤','整篇'], impact=({23:'内容稿 → 口播 → 关联镜头与发布材料',24:'口播 → 录制卡与镜头时间',25:'标题与封面 → 对应平台比例',26:'所选镜头 → 拍摄清单',28:'当前平台文案'})[at]||stageName(at)
@@ -43,3 +44,4 @@ return <>{title('意见与变更预览','核对原话、影响范围与要保留
 </div>):empty('还没有提交意见',main('现在补充',()=>go(21,{chatMode:1})))}</div>
 <div className="stack">{box('我的意见 · '+s.opinions.length,s.opinions.map((x,j)=>row(x.clean,intentLabel(x.step,x)+' · '+x.status,b(i===j?'当前':'查看',()=>set({opCur:j}),i===j?'soft':''))))}
 {box('保留原句',(s.locks.length||s.voiceLocks?.length)?<>{s.locks.map(x=>row(x,'内容稿锁定',b('解锁',()=>confirm('解除锁定',x,()=>toggle('locks',x))),'LockKeyhole'))}{(s.voiceLocks||[]).map(x=>row(x,'口播稿锁定',b('解锁',()=>confirm('解除锁定',x,()=>toggle('voiceLocks',x))),'LockKeyhole'))}</>:<small>未锁定</small>)}</div></div></>
+

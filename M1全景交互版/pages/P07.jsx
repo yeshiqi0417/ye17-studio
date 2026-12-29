@@ -1,3 +1,4 @@
+return <RealCollect go={go} />
 const days=collectionDays()
 const custom=s.period==='自定范围'
 const invalid=custom&&s.fromDate&&s.toDate&&s.fromDate>s.toDate

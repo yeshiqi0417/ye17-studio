@@ -3,6 +3,8 @@ import {
   writeFileSync as write,
   existsSync as has,
   lstatSync,
+  mkdirSync,
+  unlinkSync,
 } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -27,6 +29,7 @@ type RecordWork = Work & {
   notes: Intent[];
   missing: string[];
   confirmed: string | null;
+  sourceFile?: string;
 };
 const json = JSON.stringify;
 const key = (s: string) => {
@@ -57,8 +60,17 @@ export function work(s: Space, id: string): RecordWork {
 function save(s: Space, w: RecordWork) {
   s.db.prepare("UPDATE works SET body=? WHERE id=?").run(json(w), w.id);
 }
-export const draft = (s: Space, id: string) =>
-  join(s.root, "作品", key(id), sections[0]!, "原稿.md");
+export function draft(s: Space, id: string) {
+  key(id);
+  const row=s.db.prepare("SELECT body FROM works WHERE id=?").get(id);
+  const relative=row ? (JSON.parse(String(row.body)) as RecordWork).sourceFile : undefined;
+  if (!relative) return join(s.root, "作品", id, sections[0]!, "原稿.md");
+  const prefix=`作品/${id}/${sections[0]}/原稿修订/`;
+  if (!relative.startsWith(prefix) || !/^[a-zA-Z0-9_-]+\.md$/.test(relative.slice(prefix.length))) throw Error("原稿路径异常");
+  const path=join(s.root, relative);
+  if(lstatSync(path).isSymbolicLink()) throw Error("原稿路径异常");
+  return path;
+}
 export function create(
   s: Space,
   title: string,
@@ -115,8 +127,14 @@ export function intent(s: Space, id: string, item: Intent) {
     if (item.order <= (w.notes.at(-1)?.order ?? 0)) throw Error("过期意见");
     if (item.action === "解锁" && item.actor !== "本人")
       throw Error("只能本人解锁");
+    if (item.action === "解锁" && item.targetId && !st.locked.includes(item.targetId)) throw Error("锁定项不存在或已解锁");
+    if (item.action === "撤回") {
+      const target = w.notes.find(n => n.id === item.targetId && n.action === "修改");
+      if (item.actor !== "本人" || !target || w.notes.some(n => n.action === "撤回" && n.targetId === target.id)) throw Error("意见不存在或已撤回");
+    }
     if (
       item.action === "修改" &&
+      item.scope !== "补充要求" &&
       w.notes.some(
         (n) =>
           n.action === "锁定" &&
@@ -135,11 +153,11 @@ export function intent(s: Space, id: string, item: Intent) {
     }
     if (item.action === "解锁")
       st.locked = st.locked.filter(
-        (k) => !w.notes.some((n) => n.id === k && n.scope === item.scope),
+        (k) => item.targetId ? k !== item.targetId : !w.notes.some((n) => n.id === k && n.scope === item.scope),
       );
     w.notes.push(item);
     w.revision++;
-    if (item.action === "修改" || item.action === "锁定") w.confirmed = null;
+    if (["修改", "锁定", "解锁", "撤回"].includes(item.action)) w.confirmed = null;
     save(s, w);
     event(s, id, "意见", item);
     return affected(item.scope);
@@ -161,6 +179,9 @@ function move(s: Space, id: string, next: State) {
   s.db.prepare("UPDATE tasks SET state=? WHERE id=?").run(next, id);
   event(s, task.work, next, { id });
 }
+export function fail(s: Space, id: string, reason: string) {
+  return tx(s, () => { const t = job(s, id); move(s, id, "失败"); event(s, t.task.work, "失败原因", { id, reason }); });
+}
 export const folder = (s: Space, id: string) =>
   join(s.root, ".local", "tasks", key(id));
 export function dispatch(
@@ -169,6 +190,8 @@ export function dispatch(
   id: string,
   skill: Binding,
   executor: "manual" | "fixture" | "harness" | "workbuddy" | "codex" = "manual",
+  sourceVersion?: string,
+  affectedFiles?: string[],
 ) {
   return tx(s, () => {
     const w = work(s, workId);
@@ -191,6 +214,8 @@ export function dispatch(
           .get(w.id, w.revision)!.n,
       );
     if (attempt > 3) throw Error("停止自动返工");
+    const previous = s.db.prepare("SELECT body FROM events WHERE work=? AND kind='验收' ORDER BY seq DESC LIMIT 1").get(w.id);
+    const assessment = previous ? JSON.parse(String(previous.body)) : null;
     const t: Task = {
       id,
       work: w.id,
@@ -212,6 +237,10 @@ export function dispatch(
             n.privacy === "可公开",
         )
         .map((n) => n.original),
+      feedback: assessment && !assessment.pass ? assessment.reason : "",
+      instructions: w.notes.filter(n => n.action === "修改" && n.privacy === "可公开" && !w.notes.some(x => x.action === "撤回" && x.targetId === n.id)).map(n => n.instruction),
+      ...(sourceVersion ? { sourceVersion: key(sourceVersion) } : {}),
+      ...(affectedFiles ? { affected: affectedFiles } : {}),
     };
     const dir = ensure(s.root, ".local/tasks/" + id);
     ensure(dir, "out");
@@ -274,6 +303,7 @@ export function collect(s: Space, id: string) {
     validate(files, t.constraints);
     for (const n of w.notes)
       if (
+        !(t.executor === "manual" && t.sourceVersion) &&
         n.privacy !== "可公开" &&
         n.original &&
         Object.values(files).some((b) => b.includes(n.original))
@@ -303,7 +333,8 @@ export function collect(s: Space, id: string) {
     );
     s.db.prepare("INSERT INTO versions VALUES(?,?,?)").run(v.id, id, json(v));
     s.db.prepare("UPDATE tasks SET version=? WHERE id=?").run(v.id, id);
-    s.db.prepare("INSERT INTO costs VALUES(?,?,?,?)").run(id, null, null, null);
+    const duration = Number.isSafeInteger(result.durationMs) && result.durationMs >= 0 ? result.durationMs : null;
+    s.db.prepare("INSERT INTO costs VALUES(?,?,?,?)").run(id, null, null, duration);
     move(s, id, "待验收");
     return v.id;
   });
@@ -326,6 +357,73 @@ function verify(s: Space, v: string) {
 function stale(s: Space, w: RecordWork, t: Task) {
   return w.revision !== t.revision || fileHash(draft(s, w.id)) !== t.inputHash;
 }
+/** 原稿编辑写入新的不可变文件，以数据库指针切换；旧文件不被覆盖。 */
+export function editSource(s:Space, id:string, text:string, expectedRevision:number, expectedHash:string, expectedCurrent:string|null) {
+  if(!text.trim()||Buffer.byteLength(text,'utf8')>100_000)throw Error('原稿不能为空或超过大小限制');
+  const w=work(s,id), previous=draft(s,id), old=checked(previous), next=Buffer.from(text,'utf8');
+  if(w.revision!==expectedRevision||w.current!==expectedCurrent||digest(old)!==expectedHash)throw Error('原稿、意见或当前版本已变化，请重新加载后再保存');
+  if(old.equals(next))throw Error('内容没有变化');
+  for(const lock of w.notes.filter(n=>n.action==='锁定'&&w.stage.locked.includes(n.id)).map(n=>n.original))
+    if(old.toString('utf8').includes(lock)&&!text.includes(lock))throw Error('修改移除了锁定原句，请先解锁');
+  const dir=ensure(s.root,`作品/${key(id)}/${sections[0]}/原稿修订`), change=randomUUID(), beforeName=change+'-before.md', afterName=change+'-after.md';
+  const before=join(dir,beforeName), after=join(dir,afterName);let wroteBefore=false,wroteAfter=false;
+  try {
+    write(before,old,{flag:'wx'});wroteBefore=true;write(after,next,{flag:'wx'});wroteAfter=true;
+    tx(s,()=>{const current=work(s,id);if(current.revision!==expectedRevision||current.current!==expectedCurrent||fileHash(draft(s,id))!==expectedHash)throw Error('原稿、意见或当前版本已变化，请重新加载后再保存');current.sourceFile=`作品/${id}/${sections[0]}/原稿修订/${afterName}`;current.revision++;current.confirmed=null;save(s,current);event(s,id,'原稿编辑',{id:change,before:beforeName,after:afterName,beforeHash:digest(old),afterHash:digest(next)});});
+  } catch(e){if(wroteBefore)try{unlinkSync(before)}catch{};if(wroteAfter)try{unlinkSync(after)}catch{};throw e}
+  return {id:change,revision:expectedRevision+1};
+}
+/** 保存人工修改为新的候选版本，所有历史文件保持不可变。 */
+export function editVersion(s: Space, workId: string, versionId: string, name: string, text: string, expectedRevision: number, expectedInputHash: string, expectedCurrent:string|null) {
+  if (!["文案.md", "口播稿.md", "标题.md"].includes(name)) throw Error("该产物暂不支持页面编辑");
+  if (!text.trim() || Buffer.byteLength(text, "utf8") > 100_000) throw Error("稿件不能为空或超过大小限制");
+  const before = work(s, workId);
+  if (before.revision !== expectedRevision || before.current !== expectedCurrent || fileHash(draft(s, workId)) !== expectedInputHash) throw Error("作品内容已变化，请重新加载后再保存");
+  if (before.stage.waiting || before.missing.length) throw Error("作品正在等待补充");
+  const base = verify(s, key(versionId));
+  if (base.work !== before.id) throw Error("版本不属于当前作品");
+  const files: Record<string, Buffer> = {};
+  for (const [path, hash] of Object.entries(base.files)) {
+    const n = path.split('/').at(-1)!;
+    if (!l2.includes(n)) continue;
+    const bytes = checked(join(s.root, path));
+    if (digest(bytes) !== hash) throw Error("历史版本已被修改");
+    files[n] = bytes;
+  }
+  const old = files[name];
+  if (!old) throw Error("版本缺少可编辑稿件");
+  const next = Buffer.from(text, "utf8");
+  if (old.equals(next)) throw Error("内容没有变化");
+  const locks = before.notes.filter(n => n.action === "锁定" && before.stage.locked.includes(n.id)).map(n => n.original);
+  for (const lock of locks) if (old.toString('utf8').includes(lock) && !text.includes(lock)) throw Error("修改移除了锁定原句，请先解锁");
+  files[name] = next;
+  validate(files, before.notes.filter(n=>n.action==='锁定' && before.stage.locked.includes(n.id) && n.privacy==='可公开').map(n=>n.original));
+  const taskId = randomUUID();
+  tx(s, () => {
+    const current = work(s, workId);
+    if (current.revision !== expectedRevision || current.current !== expectedCurrent || fileHash(draft(s, workId)) !== expectedInputHash) throw Error("作品内容已变化，请重新加载后再保存");
+    current.revision++;
+    current.confirmed = null;
+    save(s, current);
+    event(s, workId, "人工修改", { sourceVersion: versionId, file: name, task: taskId });
+  });
+  let taskCreated = false;
+  try {
+    const affectedFiles = name === '文案.md' ? ['口播稿','标题','封面','镜头表','素材引用'] : name === '口播稿.md' ? ['镜头表'] : ['封面'];
+    const t = dispatch(s, workId, taskId, {id:"manual-edit",version:"1",source:"任务",mode:"本地",compatible:true}, "manual", versionId, affectedFiles);
+    taskCreated = true;
+    if (t.inputHash !== expectedInputHash || t.parent !== expectedCurrent || t.revision !== expectedRevision + 1) throw Error("保存期间作品已变化，请重新核对");
+    const dir = folder(s, taskId), out = join(dir, "out");
+    mkdirSync(out, {recursive:true});
+    for (const [n, bytes] of Object.entries(files)) write(join(out,n), bytes, {flag:"wx"});
+    write(join(dir,"log.md"), "本人在页面编辑，来源版本 " + versionId, {flag:"wx"});
+    write(join(dir,"result.json"), json({task:taskId,hash:t.inputHash,revision:t.revision,ok:true,sourceVersion:versionId}), {flag:"wx"});
+    return { task: taskId, version: collect(s, taskId) };
+  } catch (e) {
+    if (taskCreated) { try { if (job(s,taskId).state === "执行中") fail(s,taskId,"人工修改保存未完成，请检查任务回执"); } catch {} }
+    throw e;
+  }
+}
 export function review(s: Space, r: Review) {
   return tx(s, () => {
     const { task: t, version } = job(s, r.task),
@@ -347,6 +445,14 @@ export function review(s: Space, r: Review) {
     move(s, t.id, r.pass ? "通过" : "退回");
     event(s, w.id, "验收", r);
   });
+}
+/** 返回已本人定稿、文件完整且未过期的版本；发布与发布包只认这个版本。 */
+export function confirmedVersion(s: Space, id: string) {
+  const w = work(s, id);
+  if (!w.confirmed) throw Error("尚未本人定稿，请先在版本验收中确认");
+  const version = verify(s, w.confirmed);
+  if (stale(s, w, job(s, version.task).task)) throw Error("版本已过期，请重新定稿");
+  return { w, version };
 }
 export function confirm(s: Space, id: string, version: string) {
   tx(s, () => {

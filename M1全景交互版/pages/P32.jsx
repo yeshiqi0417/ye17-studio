@@ -1,3 +1,4 @@
+return <RealWork page={32} go={go} />
 const tasks=s.tasks||[],tk=s.activeTaskId?tasks.find(t=>t.id===s.activeTaskId):tasks[s.activeJob||0],tab=s.taskTab||0
 if(!tk)return <>{title('任务详情','任务不存在或已删除。',b('返回任务中心',31))}{empty('这个任务已经不在了',b('回任务中心',31))}</>
 const workIdx=tk.workId?s.workIds.indexOf(tk.workId):-1,state=tk.state,history=tk.attempts||[]
@@ -33,3 +34,4 @@ return <>{title('任务详情',tk.title,actions(b('返回任务中心',31,'','Ch
 {box(tk.kind==='改进'?'改进任务验收':'交付与回收',<div className="stack"><small>{tk.kind==='改进'?'核对问题是否解决、改动范围和测试结果。':'核对关联来源、输入版本与产物后决定是否采用。'}</small>{tk.result&&<div className="callout">{tk.result}</div>}<small>当前为交互演示，结果、时间和费用均为示例。</small></div>)}
 {box('手动任务包',<div className="stack"><small>演示入口，不会写入文件或读取本机目录。</small>{actions(b('预览任务包',()=>info('任务包预览',<div className="stack"><strong>{tk.title}</strong><p>{tk.desc}</p><small>来源 · {tk.project}　/　引擎 · {tk.engine}</small></div>),'','FolderOpen'),['待处理','执行中','结果待核对'].includes(state)&&b('模拟回收结果',()=>ask('模拟回收结果','填写本次结果说明，回收后进入待验收',v=>{const a={number:history.length+1,state:'模拟回收',result:v,engine:tk.engine,cost:'未记录',finished:'刚刚',inputVersion:tk.inputVersion||'未记录'};change({state:'待验收',result:v,attempts:[...history,a]})},'','模拟回收'),'bare','Download'))}</div>)}
 </div></div></>
+

@@ -9,7 +9,11 @@
     "check": "npm run build && node_modules\\node-win-x64\\bin\\node.exe dist/src/cli.js",
     "harness:demo": "npm run build && node_modules\\node-win-x64\\bin\\node.exe dist/src/harness-demo.js",
     "workbuddy:demo": "npm run build && node_modules\\node-win-x64\\bin\\node.exe dist/src/workbuddy-demo.js",
-    "codex:demo": "npm run build && node_modules\\node-win-x64\\bin\\node.exe dist/src/codex-demo.js"
+    "codex:demo": "npm run build && node_modules\\node-win-x64\\bin\\node.exe dist/src/codex-demo.js",
+    "test:browser": "node_modules\\node-win-x64\\bin\\node.exe test/browser-flow.cjs",
+    "test:library": "node_modules\\node-win-x64\\bin\\node.exe test/browser-library.cjs",
+    "test:audit": "node_modules\\node-win-x64\\bin\\node.exe test/prototype-audit.cjs",
+    "test:real": "npm run build && node_modules\\node-win-x64\\bin\\node.exe test/real-e2e.cjs"
   },
   "devDependencies": {
     "@types/node": "24.10.1",

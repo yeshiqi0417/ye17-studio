@@ -1,3 +1,4 @@
+return <RealWork page={20} go={go} />
 const view=s.workView??0
 const sections=[['文案','FilePenLine'],['口播稿','Mic'],['封面','Image'],['镜头表','Clapperboard'],['发布材料','Send'],['思路','Lightbulb'],['标题','Newspaper']]
 const track=progressOf(s),at=s.finalized?6:s.stage==='录制'?5:4
@@ -24,4 +25,5 @@ return <><header className="studioHead"><h1>{w}</h1>{actions(tag(s.stale?'待重
 <div className="draft">{scenes[view]}</div>
 <header>{view<2?<small>{input.replace(/\s/g,'').length} 字　·　约 {Math.ceil(input.length/4.2)} 秒</small>:<small>{context.project}</small>}{b('关联任务 · '+drafts.length,()=>info('本作品任务',<div className="stack">{drafts.length?drafts.map(t=><div key={t.id}>{row(t.title,t.state,b('详情',()=>go(32,{activeTaskId:t.id,taskTab:0})))}</div>):<small>本作品还没有关联任务。</small>}{b('新建本环节任务',()=>go(31,{taskKind:'作品',taskWork:s.workIds[s.work],taskStage:view===5?201:view===6?251:step,taskDrawer:true}),'soft','Plus')}</div>),'bare','ListChecks')}</header></section>
 {assistantPanel()}</div></>
+
 
