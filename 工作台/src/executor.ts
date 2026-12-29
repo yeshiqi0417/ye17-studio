@@ -114,7 +114,7 @@ export function makePlaceholderCover(width = 1200, height = 675) {
 export function prepareTask(
   s: Space,
   id: string,
-  executor: "harness" | "workbuddy",
+  executor: "harness" | "workbuddy" | "codex",
 ) {
   const { task: t, state } = job(s, id);
   if (state !== "执行中") throw Error("任务不在执行中：" + state);

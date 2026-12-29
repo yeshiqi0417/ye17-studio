@@ -39,3 +39,14 @@ M0 只验证结构和本地规则。未测试真实上传、断电损坏、模�
 - 封面：目前同样为占位 PNG。
 - 跑一条真实任务：`npm.cmd run workbuddy:demo`（可用 `--root <目录>` 指定位置）。前提是本机官方 CLI 已登录（配置页“授权登录”或终端 `/login`）；未登录时会直接报“尚未登录”。
 - 环境变量：`YE17_WB_NODE`、`YE17_WB_CLI` 可覆盖 Node 22 与 CLI 路径。
+
+## 真实执行器（Codex CLI）
+
+`src/codex.ts` 是第三个真实执行器，同样复用 `src/executor.ts`：
+
+- 调用：`codex.exe exec --sandbox read-only --skip-git-repo-check -C <工作区> --color never --json -`，任务文本走 stdin；不依赖用户全局 `sandbox_mode`，始终显式只读。
+- 回读：解析 JSONL 事件流，`thread.started` 取 `thread_id`，`item.completed` 的 `agent_message` 取最终文本，`turn.completed` 表示结束；遇到 `turn.failed` / `error` 或缺少完成事件都视为失败（不按退出码判断）。
+- 权限：只读沙箱；写文件仍由本机适配层完成，外发同样需要 `authorizeExternal`。
+- 封面：目前同样为占位 PNG。
+- 跑一条真实任务：`npm.cmd run codex:demo`（可用 `--root <目录>` 指定）；本机 Codex 配额不足时会明确报错并保留原始错误信息。
+- 环境变量：`YE17_CODEX_BIN` 可覆盖 Codex 可执行文件路径。

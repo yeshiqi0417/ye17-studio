@@ -27,6 +27,7 @@ import {
 } from "../src/core.js";
 import { runHarnessTask } from "../src/harness.js";
 import { runWorkBuddyTask, parseResultEvent } from "../src/workbuddy.js";
+import { runCodexTask, parseCodexEvents } from "../src/codex.js";
 import { skill, note, image, receipt } from "../fixtures/sample.js";
 import {
   selectSkill,
@@ -279,4 +280,26 @@ run("H03 WorkBuddy 回读按 result 事件判断，不看退出码", () => {
     /未成功完成/,
   );
   assert.throws(() => parseResultEvent("Authentication required"), /没有返回事件/);
+});
+run("H04 Codex 任务未授权拒绝，事件流回读不认退出码", (s, w) => {
+  dispatch(s, w, "cx", skill, "codex");
+  assert.equal(job(s, "cx").task.executor, "codex");
+  assert.throws(() => runCodexTask(s, "cx"), /未开启外发授权/);
+  const ok = parseCodexEvents(
+    [
+      JSON.stringify({ type: "thread.started", thread_id: "t1" }),
+      JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "答复" } }),
+      JSON.stringify({ type: "turn.completed", usage: { input_tokens: 1 } }),
+    ].join("\n"),
+  );
+  assert.equal(ok.text, "答复");
+  assert.equal(ok.sessionId, "t1");
+  assert.throws(
+    () => parseCodexEvents(JSON.stringify({ type: "turn.failed", error: { message: "配额不足" } })),
+    /配额不足/,
+  );
+  assert.throws(
+    () => parseCodexEvents(JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "x" } })),
+    /turn.completed/,
+  );
 });

@@ -36,7 +36,7 @@ export interface Task {
   inputHash: string;
   parent: string | null;
   attempt: number;
-  executor: "manual" | "fixture" | "harness" | "workbuddy";
+  executor: "manual" | "fixture" | "harness" | "workbuddy" | "codex";
   budgetFen: number;
   skill: Binding;
   required: string[];
