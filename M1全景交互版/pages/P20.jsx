@@ -11,7 +11,7 @@ const scenes=[
 const voiceSpan=[Math.max(0,end-Math.max(delta,0)),end-delta]
 if(!(moveVoice(s,v,voiceSpan)||moveVoice(s,v)))return toast('请先解除锁定');set({voice:v,voiceCard:false,voiceSpan:moveVoice(s,v,voiceSpan)?voiceSpan:undefined})}}/></>,
  <div className="studioPreview"><div className="studioArt">{coverArt(s.coverApplied||s.coverDrafts?.[s.coverIndex||0]||coverDefaults()[0])}</div><small>{track.items[2][2]?'已选':s.coverApplied?'待复核':'候选'} · {s.coverApplied?.ratio||s.coverDrafts?.[s.coverIndex||0]?.ratio||'3:4'}</small></div>,
- <div>{lines.map((x,i)=>{const id='S'+String(i+1).padStart(2,'0'),r=s.shots?.[id];return <div key={id}>{row(id+'　'+x,r?.line===x?r.pic||r.file||'待补画面':'待核对画面',null,'Film')}</div>})}</div>,
+ <div>{lines.map((x,i)=>{const id='S'+String(i+1).padStart(2,'0'),r=s.shots?.[id];return <div key={id}>{row(id+'　'+x,r?.line===x&&!r.needsReview?r.pic||r.file||'待补画面':'待核对画面',null,'Film')}</div>})}</div>,
  <div className="stack"><p>{s.finalized?'已确认定稿，逐平台检查发布材料。':'通过验收后可组装发布包。'}</p>{channels.map((ch,i)=><div key={ch}>{row(ch,s.channelEdits?.[i]?.title||s.chosenTitle||w,b('查看',()=>go(28,{relPlat:i})),'Send')}</div>)}</div>,
  <div className="stack"><strong>创作目标</strong><p>{context.goal}</p><strong>想说给谁听</strong><p>{context.audience||'未指定'}</p><label>我的角度<textarea value={context.angle||''} onChange={e=>set({context:{...context,angle:e.target.value}})}/></label>{context.note&&<div className="callout">{context.note}</div>}{b('创作依据',()=>info('创作依据',attached()),'soft','BookOpen')}</div>,
  <div className="stack"><h2>{s.chosenTitle||w}</h2>{b('自己写标题',()=>ask('自己写标题','标题',v=>set({titlePick:0,customTitle:v,chosenTitle:v}),s.chosenTitle||w),'soft','SquarePen')}</div>

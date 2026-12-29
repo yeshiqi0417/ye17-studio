@@ -1,4 +1,4 @@
-const text=s.script||'',voice=s.voice??text,lines=voice.split('\n').filter(Boolean),missing=lines.filter((line,i)=>{const r=s.shots?.['S'+String(i+1).padStart(2,'0')];return !r?.file||r.line!==line})
+const text=s.script||'',voice=s.voice??text,lines=voice.split('\n').filter(Boolean),missing=lines.filter((line,i)=>{const r=s.shots?.['S'+String(i+1).padStart(2,'0')];return !r?.file||r.line!==line||r.needsReview})
 const files=['内容稿','口播稿','标题','封面','镜头表','素材引用'],targets=[23,24,25,25,26,26]
 const coverCurrent=!!(s.coverChosen&&s.coverApplied&&s.coverApplied.baseText===text&&s.coverApplied.baseTitle===(s.chosenTitle||w))
 const passed=[!!text.trim(),!!voice.trim()&&!s.voiceDirty&&voiceValid(s),!!(s.chosenTitle||w),coverCurrent,!!lines.length&&!missing.length,sourceEvidenceValid(s.sourceEvidence,context)].map((x,i)=>!!x&&!s.reviewReject?.[i])

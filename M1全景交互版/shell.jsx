@@ -135,13 +135,13 @@ const views={};/* VIEWS */
 const docAt=i=>i===s.work?s:s.docs[s.workIds[i]]
 function progressOf(d){
  const lines=(d.voice??d.script??'').split('\n').filter(Boolean)
- const hasShots=lines.length>0&&lines.every((line,i)=>{const x=d.shots?.['S'+String(i+1).padStart(2,'0')];return x?.file&&x.line===line})
+ const hasShots=lines.length>0&&lines.every((line,i)=>{const x=d.shots?.['S'+String(i+1).padStart(2,'0')];return x?.file&&x.line===line&&!x.needsReview})
  const rejected=d.reviewReject||{}
  const title=d.chosenTitle||s.works[s.workIds.indexOf(d===s?s.workIds[s.work]:Object.keys(s.docs).find(id=>s.docs[id]===d))]||d.context?.goal
- const items=[['文案',23,!!d.script?.trim()],['口播',24,!!lines.length&&!d.voiceDirty&&(d.voice!=null||d.voiceCard||d.finalized)],['封面',25,!!(d.coverChosen&&d.coverApplied&&d.coverApplied.baseText===(d.script||'')&&d.coverApplied.baseTitle===title)],['镜头',26,hasShots],['验收',27,d.finalized],['发布',28,d.relExported]].map(([name,n,ok],i)=>[name,n,ok&&!(i===2?rejected[2]||rejected[3]:i===3?rejected[4]||rejected[5]:i<2&&rejected[i])])
+ const items=[['文案',23,!!d.script?.trim()],['口播',24,!!lines.length&&!d.voiceDirty&&voiceValid(d)&&(d.voice!=null||d.voiceCard||d.finalized)],['封面',25,!!(d.coverChosen&&d.coverApplied&&d.coverApplied.baseText===(d.script||'')&&d.coverApplied.baseTitle===title)],['镜头',26,hasShots],['验收',27,d.finalized],['发布',28,d.relExported]].map(([name,n,ok],i)=>[name,n,ok&&!(i===2?rejected[2]||rejected[3]:i===3?rejected[4]||rejected[5]:i<2&&rejected[i])])
  const next=d.wait?d.awaiting||23:items.find(x=>!x[2])?.[1]||28
  const rejection=({23:rejected[0],24:rejected[1],25:rejected[2]||rejected[3],26:rejected[4]||rejected[5]})[next]
- const note=d.wait?'总管在'+stageName(next)+'前等你补充':d.paused?'作品已暂停，继续后再推进':d.opinions.some(o=>o.status==='待确认')?'有修改意见等你确认':rejection?'验收退回 · '+rejection:({23:'等待补充正文',24:d.voiceDirty?'文案有改动，请核对口播稿':'文案已起草，下一步核对口播稿',25:'已准备好封面候选，等你选定一版',26:'请核对镜头表，补齐缺少的画面',27:'创作内容已备齐，等待交付验收',28:d.relExported?'已组装发布包':'已定稿，可以准备发布材料'})[next]
+ const note=d.wait?'总管在'+stageName(next)+'前等你补充':d.paused?'作品已暂停，继续后再推进':d.opinions.some(o=>o.status==='待确认')?'有修改意见等你确认':rejection?'验收退回 · '+rejection:({23:'等待补充正文',24:d.voiceDirty?'文案有改动，请核对口播稿':!voiceValid(d)?'口播缺少保留句，请核对口播稿':'文案已起草，下一步核对口播稿',25:'已准备好封面候选，等你选定一版',26:'请核对镜头表，补齐缺少的画面',27:'创作内容已备齐，等待交付验收',28:d.relExported?'已组装发布包':'已定稿，可以准备发布材料'})[next]
  return {items,next,note}
 }
 const status=i=>{const id=s.workIds[i],doc=i===s.work?s:s.docs[id];return doc?.finalized?2:doc?.stage==='口播'?1:0}

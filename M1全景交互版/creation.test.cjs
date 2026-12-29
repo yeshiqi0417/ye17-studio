@@ -25,7 +25,7 @@ function fixture(){
   assert.ok(!btn.props.disabled,name+' disabled')
   btn.props.onClick()
  }
- return {render,click,content:()=>text(render()),get s(){return slots[1]},get page(){return slots[0]},input:(key,value)=>slots[1]={...slots[1],[key]:value},save:v=>slots[2].cb(v)}
+ return {render,click,change:(label,value,selectionEnd)=>{const el=walk(render()).find(x=>x.props?.['aria-label']===label&&x.props.onChange);assert.ok(el,label);el.props.onChange({target:{value,selectionEnd}})},content:()=>text(render()),get s(){return slots[1]},get page(){return slots[0]},input:(key,value)=>slots[1]={...slots[1],[key]:value},save:v=>slots[2].cb(v)}
 }
 test('44 页组件均可创建',()=>{const f=fixture();for(let i=1;i<=44;i++)f.render(i)})
 test('空白空间采集、去重、选题、建作、连续选封面、验收、五平台组包和改稿',()=>{
@@ -162,4 +162,41 @@ test('撤回已应用意见后原定稿待复核，历史快照保留',()=>{
  const op={id:'o',step:23,scope:'开头',raw:'注意语气',clean:'注意语气',status:'已应用'}
  f.input('opinions',[op]);f.input('delivery',{version:1,opinions:[{...op}]});f.input('finalized',true);f.input('relExported',true);f.render(22);f.click('撤回要求');f.save()
  assert.equal(f.s.opinions[0].status,'已撤回');assert.equal(f.s.finalized,false);assert.equal(f.s.relExported,false);assert.equal(f.s.delivery.opinions[0].status,'已应用')
+})
+test('任务失败重试、退回、再验收保留记录',()=>{
+ const f=fixture();f.render(5);f.input('goal','作品');f.click('创建并开始');f.render(31);f.click('新建任务');f.input('taskKind','作品');f.input('taskDesc','测试任务');f.click('加入队列');f.render(32)
+ f.click('模拟开始执行');f.click('模拟执行失败');f.save('测试失败');f.click('重新入队');f.click('模拟开始执行');f.click('模拟返回结果');f.save('首次结果');f.click('退回修改');f.save('需要调整');f.click('重新入队');f.click('模拟开始执行');f.click('模拟返回结果');f.save('修订结果');f.click('验收通过')
+ const t=f.s.tasks.find(x=>x.id===f.s.activeTaskId);assert.equal(t.state,'已完成');assert.equal(t.attempts.length,3);assert.equal(t.attempts[0].result,'测试失败');assert.equal(t.reviews[0].note,'需要调整');assert.equal(t.reviews[1].decision,'通过')
+})
+test('两个作品的正文和待确认意见保持独立',()=>{
+ const f=fixture();f.render(5);f.input('goal','第一条');f.click('创建并开始');const first=f.s.workIds[0]
+ f.input('opinions',[{id:'a',step:23,scope:'开头',clean:'第一条意见',status:'待确认'}])
+ f.render(5);f.input('goal','第二条');f.click('创建并开始');const second=f.s.workIds[0];assert.notEqual(first,second);assert.equal(f.s.opinions.length,0)
+ f.render(32);f.input('activeTaskId',f.s.tasks.find(t=>t.workId===first).id);f.click('打开关联来源');assert.equal(f.s.workIds[f.s.work],first);assert.equal(f.s.script,'第一条');assert.equal(f.s.opinions[0].id,'a')
+})
+test('原片来源登记保持待解析，不会冒充示例拆解',()=>{
+ const f=fixture();f.render(1);f.click('选择目录');f.click('创建空白工作区');f.render(12);f.input('dlLink','https://example.com/custom');f.click('登记来源')
+ assert.equal(f.s.dlTasks.length,1);assert.equal(f.s.dlTasks[0].state,'待解析');assert.equal(f.s.dlTasks[0].src,null);assert.ok(f.content().includes('尚未解析'))
+})
+
+test('删掉重复口播后，旧镜头需复核才能定稿',()=>{
+ const f=fixture();f.render(5);f.input('goal','相同\n相同');f.click('创建并开始');f.render(23);f.click('采用内容稿');f.render(27);f.click('补齐缺项（模拟补拍与封面）');f.click('记录依据');f.save('本人演示')
+ f.render(20);f.input('workView',1);f.change('口播稿预览','相同',0);assert.equal(f.s.shots.S01.needsReview,true)
+ f.render(27);assert.throws(()=>f.click('定稿（需先补齐）'),/disabled/);f.render(26);f.click('复核');f.save('模拟素材-S01.mp4');f.render(27);f.click('本人定稿');assert.equal(f.s.delivery.shots.S01.needsReview,false)
+})
+test('两次定稿后恢复旧版，历史定稿和当前编辑稿备份保留',()=>{
+ const f=fixture();f.render(5);f.input('goal','原始内容');f.click('创建并开始');f.render(23);f.click('采用内容稿');f.render(27);f.click('补齐缺项（模拟补拍与封面）');f.click('记录依据');f.save('本人素材');f.click('本人定稿')
+ f.render(23);f.click('用作开场');f.render(24);f.click('保留现有口播');f.render(25);f.click('选择本版');f.click('本人定稿')
+ assert.equal(f.s.delivery.version,2);const v2=f.s.delivery.text;assert.ok(v2.includes('原始内容'))
+ f.render(27);f.click('恢复为候选',1);f.save();assert.equal(f.s.script,'原始内容');assert.equal(f.s.candidateBackups[0].text,v2);assert.equal(f.s.delivery.version,2);assert.equal(f.s.deliveryHistory[0].version,1);assert.equal(f.s.finalized,false)
+})
+test('口播缺失锁句时首页不应显示已进入封面环节',()=>{
+ const f=fixture();f.render(1);f.click('选择目录');f.click('创建空白工作区');f.render(5);f.input('goal','讲解内容');f.click('创建并开始');f.render(23);f.click('采用内容稿');f.input('voiceLocks',['未包含的保留句']);f.render(2)
+ assert.ok(f.content().includes('口播缺少保留句'));assert.ok(!f.content().includes('已准备好封面候选'))
+})
+test('修改本作品生效规则后需重新定稿，历史规则保留',()=>{
+ const f=fixture();f.render(5);f.input('goal','作品');f.click('创建并开始')
+ const rule={id:'r1',text:'原规则',scope:'仅本次',on:true,idx:0,src:0,b:'表达画像',dim:'表达方式',avoid:'无',ev:'00:02'}
+ f.input('activeRules',[rule]);f.input('delivery',{version:1,rules:[{...rule}]});f.input('finalized',true);f.input('relExported',true);f.input('assetTab',3);f.render(19);f.click('修改本次规则');f.save('新规则')
+ assert.equal(f.s.activeRules[0].text,'新规则');assert.equal(f.s.finalized,false);assert.equal(f.s.relExported,false);assert.equal(f.s.delivery.rules[0].text,'原规则')
 })

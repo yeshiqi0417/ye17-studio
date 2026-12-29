@@ -3,9 +3,9 @@ const visuals=rules.filter(x=>[1,2,4].includes(x.idx)),edited=s.shots||{}
 let ms=0;const timing=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')
 const rows=voice.map((line,i)=>{
  const id='S'+String(i+1).padStart(2,'0'),r=edited[id]||{},len=r.len||Math.max(1,Math.ceil(line.length/4.2)),t=timing(ms)+' – '+timing(ms+=len)
- return {id,line,t,len,pic:r.pic||['主体全景','操作细节','结果对照'][i%3],file:r.file,locked:r.locked,stale:!!r.file&&r.line!==line}
+ return {id,line,t,len,pic:r.pic||['主体全景','操作细节','结果对照'][i%3],file:r.file,locked:r.locked,stale:!!r.file&&(r.line!==line||r.needsReview)}
 })
-const patch=(r,v)=>set({shots:{...edited,[r.id]:{...edited[r.id],...v,...('file' in v?{line:r.line}:{})}},revFixed:false})
+const patch=(r,v)=>set({shots:{...edited,[r.id]:{...edited[r.id],...v,...('file' in v?{line:r.line,needsReview:false}:{})}},revFixed:false})
 const missing=rows.filter(r=>r.stale||!r.file)
 return <>{title('镜头编排与一次补拍',rows.length+' 镜 · 预计 '+ms+' 秒 · 时长按当前口播估算',actions(b('回口播',24),main('去验收',27,'ClipboardCheck')))}
 {instructions.filter(x=>x.step===26).map(o=><div className="callout">{o.clean}</div>)}

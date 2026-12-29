@@ -112,6 +112,14 @@ export function taskInputChanged(snapshot,doc){
   })
 }
 
+// 重复句子增删时无法仅凭文本确定剩余素材属于哪一次出现。
+export function markAmbiguousShots(before,after,shots){
+  const count=text=>text.split('\n').filter(Boolean).reduce((m,x)=>(m.set(x,(m.get(x)||0)+1),m),new Map())
+  const a=count(before),b=count(after),ambiguous=new Set([...a.keys(),...b.keys()].filter(x=>Math.max(a.get(x)||0,b.get(x)||0)>1&&(a.get(x)||0)!==(b.get(x)||0)))
+  if(!ambiguous.size)return shots
+  return Object.fromEntries(Object.entries(shots).map(([id,shot])=>[id,ambiguous.has(shot.line)&&shot.file?{...shot,needsReview:true}:shot]))
+}
+
 export function reduce(old,change){
   const {voiceSpan,...patch}=typeof change==='function'?change(old):change
   const next={...old},docs={...old.docs},id=old.workIds[old.work]
@@ -146,11 +154,16 @@ export function reduce(old,change){
     }
     next.lockRanges=ranges
   }
+  if(patch.work===undefined&&patch.shots===undefined&&old.shots){
+    const before=old.voice??old.script??'',after=patch.voice!==undefined?patch.voice:old.voice==null&&patch.script!==undefined?patch.script:before
+    if(before!==after)next.shots=markAmbiguousShots(before,after,old.shots)
+  }
+  const activeRulesChanged=patch.activeRules!==undefined&&patch.work===undefined&&JSON.stringify(patch.activeRules)!==JSON.stringify(old.activeRules||[])
   const appliedOpinions=items=>(items||[]).filter(o=>o.status==='已应用')
   const appliedOpinionsChanged=patch.opinions!==undefined&&patch.work===undefined&&JSON.stringify(appliedOpinions(patch.opinions))!==JSON.stringify(appliedOpinions(old.opinions))
   const contextChanged=patch.context!==undefined&&patch.work===undefined&&JSON.stringify(patch.context)!==JSON.stringify(old.context)
   if (contextChanged && !('sourceEvidence' in patch)) next.sourceEvidence=null
-  if(patch.work===undefined&&(contextChanged||appliedOpinionsChanged||Object.keys(patch).some(k=>['script','voice','titlePick','coverPick','coverApplied','chosenTitle','shots','reviewReject','sourceEvidence','locks','voiceLocks','coverRatio','coverTpl','ratio','instruction'].includes(k)&&patch[k]!==old[k]))){
+  if(patch.work===undefined&&(contextChanged||activeRulesChanged||appliedOpinionsChanged||Object.keys(patch).some(k=>['script','voice','titlePick','coverPick','coverApplied','chosenTitle','shots','reviewReject','sourceEvidence','locks','voiceLocks','coverRatio','coverTpl','ratio','instruction'].includes(k)&&patch[k]!==old[k]))){
     if(old.finalized||old.relExported)Object.assign(next,{stale:true,finalized:false,relExported:false})
   }
   const result={...next,...patch,docs}

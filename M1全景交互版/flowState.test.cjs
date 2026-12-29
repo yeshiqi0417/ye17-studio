@@ -100,3 +100,17 @@ test('未采纳待确认意见不使已定稿失效',async()=>{
  const changed=reduce(old,{opinions:[{id:'p',status:'未采用',clean:'建议'}]})
  assert.equal(changed.finalized,true);assert.equal(changed.relExported,true)
 })
+test('重复口播删除一处时，相同文字的旧镜头不能自动沿用',async()=>{
+ const {reduce}=await state
+ const old={...base,locks:[],lockRanges:[],script:'相同\n相同',voice:'相同\n相同',shots:{S01:{line:'相同',file:'第一段.mp4'},S02:{line:'相同',file:'第二段.mp4'}}}
+ const changed=reduce(old,{voice:'相同',voiceSpan:[0,3]})
+ assert.equal(changed.shots.S01.file,'第一段.mp4');assert.equal(changed.shots.S01.needsReview,true);assert.equal(changed.shots.S02.file,'第二段.mp4')
+})
+
+test('修改本作画像规则使定稿待复核，长期规则更新不改变旧作品',async()=>{
+ const {reduce}=await state
+ const old={...base,activeRules:[{id:'1',text:'原规则'}],delivery:{version:1,rules:[{id:'1',text:'原规则'}]}}
+ const changed=reduce(old,{activeRules:[{id:'1',text:'新规则'}]});assert.equal(changed.finalized,false);assert.equal(changed.delivery.rules[0].text,'原规则')
+ const unchanged=reduce(old,{activeRules:[{id:'1',text:'原规则'}]});assert.equal(unchanged.finalized,true)
+ const global=reduce(old,{rules:[{id:'1',text:'新版长期规则'}]});assert.equal(global.finalized,true);assert.equal(global.activeRules[0].text,'原规则')
+})
