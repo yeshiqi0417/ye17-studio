@@ -25,7 +25,7 @@ function fixture(){
   assert.ok(!btn.props.disabled,name+' disabled')
   btn.props.onClick()
  }
- return {render,click,change:(label,value,selectionEnd)=>{const el=walk(render()).find(x=>x.props?.['aria-label']===label&&x.props.onChange);assert.ok(el,label);el.props.onChange({target:{value,selectionEnd}})},content:()=>text(render()),get s(){return slots[1]},get page(){return slots[0]},input:(key,value)=>slots[1]={...slots[1],[key]:value},save:v=>slots[2].cb(v)}
+ return {render,click,field:(label,value,index=0)=>{const labels=walk(render()).filter(x=>x.type==='label'&&text(x).startsWith(label));const el=walk(labels[index]).find(x=>['input','textarea','select'].includes(x.type)&&x.props.onChange);assert.ok(el,label);el.props.onChange({target:{value}})},change:(label,value,selectionEnd)=>{const el=walk(render()).find(x=>x.props?.['aria-label']===label&&x.props.onChange);assert.ok(el,label);el.props.onChange({target:{value,selectionEnd}})},content:()=>text(render()),get s(){return slots[1]},get page(){return slots[0]},input:(key,value)=>slots[1]={...slots[1],[key]:value},save:v=>slots[2].cb(v)}
 }
 test('44 页组件均可创建',()=>{const f=fixture();for(let i=1;i<=44;i++)f.render(i)})
 test('空白空间采集、去重、选题、建作、连续选封面、验收、五平台组包和改稿',()=>{
@@ -199,4 +199,25 @@ test('修改本作品生效规则后需重新定稿，历史规则保留',()=>{
  const rule={id:'r1',text:'原规则',scope:'仅本次',on:true,idx:0,src:0,b:'表达画像',dim:'表达方式',avoid:'无',ev:'00:02'}
  f.input('activeRules',[rule]);f.input('delivery',{version:1,rules:[{...rule}]});f.input('finalized',true);f.input('relExported',true);f.input('assetTab',3);f.render(19);f.click('修改本次规则');f.save('新规则')
  assert.equal(f.s.activeRules[0].text,'新规则');assert.equal(f.s.finalized,false);assert.equal(f.s.relExported,false);assert.equal(f.s.delivery.rules[0].text,'原规则')
+})
+
+test('画像跨来源提炼，单次和指定场景规则分别进入对应作品',()=>{
+ const f=fixture();f.render(1);f.click('选择目录');f.click('创建空白工作区');f.render(17);f.input('src',0);f.input('dim',2);f.click('我想学这个');f.input('src',1);f.input('dim',0);f.click('我想学这个');f.click('提炼成我的')
+ f.field('生效范围','仅本次',0);f.field('生效范围','指定场景',1);f.field('适用场景','AI 教程');f.click('确认所选规则');f.save()
+ f.render(5);f.input('goal','摄影作品');f.click('创建并开始');assert.deepEqual(f.s.activeRules.map(x=>x.id),['0-2'])
+ f.render(5);f.input('goal','AI 作品');f.input('kind','AI 教程');f.click('创建并开始');assert.deepEqual(f.s.activeRules.map(x=>x.id),['1-0'])
+})
+test('口播预约后总管修改开头并保留结尾，内容稿不变',()=>{
+ const f=fixture();f.render(5);f.input('goal','原开头\n原结尾');f.click('创建并开始');f.render(23);f.click('采用内容稿');f.render(24);f.click('在这一步等我');f.click('跟总管说');f.input('chatInput','开头改成两只蓝杯子，结尾原样。');f.click('发送');f.click('变更预览');f.click('确认并继续')
+ assert.equal(f.s.script,'原开头\n原结尾');assert.equal(f.s.voice,'两只蓝杯子\n原结尾');assert.deepEqual(f.s.voiceLocks,['原结尾']);assert.equal(f.s.wait,false);assert.equal(f.page,24)
+})
+test('标题预约不会被封面意见提前解除',()=>{
+ const f=fixture();f.render(5);f.input('goal','作品');f.click('创建并开始');f.render(25);f.click('标题');f.click('总管');f.click('在这一步等我');f.render(25);f.click('设计');f.click('总管');f.change('补充我的想法','封面使用蓝色',6);f.click('发送');f.click('我的意见 · 1');f.click('确认并继续')
+ assert.equal(f.s.wait,true);assert.equal(f.s.waitContext.coverPanel,'标题');assert.equal(f.s.opinions[0].coverPanel,'设计')
+})
+test('重新匹配画像时同一来源的本次规则优先于长期规则',()=>{
+ const f=fixture();f.render(5);f.input('goal','作品');f.click('创建并开始')
+ const base={id:'0-0',src:0,idx:0,b:'表达画像',dim:'表达方式',ev:'00:02',avoid:'无',on:true}
+ f.input('rules',[{...base,scope:'全部作品',text:'长期规则'}]);f.input('activeRules',[{...base,scope:'仅本次',text:'本次修改'}]);f.input('assetTab',3);f.render(19);f.click('重新匹配场景')
+ assert.equal(f.s.activeRules.length,1);assert.equal(f.s.activeRules[0].text,'本次修改');assert.equal(f.s.activeRules[0].scope,'仅本次');assert.equal(f.s.rules[0].text,'长期规则')
 })

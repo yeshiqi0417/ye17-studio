@@ -3,7 +3,7 @@ const labels=['真实资料','目标风格','实际采用','本次生效']
 const profile=s.rules.filter(r=>tab===1?r.scope==='想尝试':r.scope!=='想尝试')
 const shown=tab===3?current:tab===0?list('personalFacts'):profile
 const edit=(r,patch)=>set({rules:s.rules.map(x=>x.id===r.id?{...x,...patch}:x),ruleHistory:[{rules:s.rules,changes:[r.text]},...history]})
-const attach=()=>{const next=uniq([...current.filter(r=>r.scope==='仅本次'),...s.rules.filter(r=>ruleApplies(r,s.workKind||'摄影教程'))]);set({activeRules:next,assetTab:3});toast('本次试写采用 '+next.length+' 条，原稿未修改')}
+const attach=()=>{const next=uniq([...s.rules.filter(r=>ruleApplies(r,s.workKind||'摄影教程')),...current.filter(r=>r.scope==='仅本次')]);set({activeRules:next,assetTab:3});toast('本次试写采用 '+next.length+' 条，原稿未修改')}
 return <>{title('个人资产与我的创作画像','分开保存本人的事实、想试的做法与已采用的风格。',actions(b('去风格拆解选方法',17,'','Palette'),main(s.empty?'新建作品':'用画像试写',()=>{if(!s.empty)attach();go(s.empty?5:23,{fromProfile:true})},'SquarePen')))}
 {tabs(labels,'assetTab')}
 <div className="split"><div className="stack">{box(tab===3?(s.empty?'下一条作品':w):tab===0?assets[idx]:labels[tab],<>
