@@ -20,7 +20,7 @@ export type CodexRun = {
   sessionId: string | null;
   durationMs: number;
   files: string[];
-  coverPlaceholder: true;
+  coverPlaceholder: false;
 };
 
 export function parseCodexEvents(stdout: string) {
@@ -138,6 +138,6 @@ export function runCodexTask(
     sessionId: parsed.sessionId,
     durationMs: wallMs,
     files: written,
-    coverPlaceholder: true,
+    coverPlaceholder: false,
   };
 }

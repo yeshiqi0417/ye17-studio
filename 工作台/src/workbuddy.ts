@@ -25,7 +25,7 @@ export type WorkBuddyRun = {
   sessionId: string | null;
   durationMs: number;
   files: string[];
-  coverPlaceholder: true;
+  coverPlaceholder: false;
 };
 
 function cleanEnv(nodeBin: string) {
@@ -135,6 +135,6 @@ export function runWorkBuddyTask(
     sessionId: res.sessionId,
     durationMs,
     files: written,
-    coverPlaceholder: true,
+    coverPlaceholder: false,
   };
 }

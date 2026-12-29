@@ -1,10 +1,10 @@
-// 执行器公共部分：任务提示词、交付 JSON 校验、占位封面、产物与回执写入。
+// 执行器公共部分：任务提示词、交付 JSON 校验、真实封面写入、回执写入。
 // 各执行端适配器（Harness / WorkBuddy 等）只负责调用执行端并返回文本，权限始终留在本机适配层。
 import { writeFileSync as write, readFileSync as read } from "node:fs";
 import { join } from "node:path";
-import { deflateSync } from "node:zlib";
 import { draft, folder, job, work } from "./core.js";
 import type { Space } from "./workspace.js";
+import { renderCoverSet } from "./cover.js";
 
 export const DELIVERABLE_NAMES = [
   "文案.md",
@@ -66,51 +66,6 @@ export function parseDeliverables(text: string): Deliverables {
   return fields as Deliverables;
 }
 
-function crc32(buf: Buffer) {
-  let c = ~0;
-  for (let i = 0; i < buf.length; i++) {
-    c ^= buf[i]!;
-    for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
-  }
-  return ~c >>> 0;
-}
-function chunk(type: string, data: Buffer) {
-  const len = Buffer.alloc(4);
-  len.writeUInt32BE(data.length);
-  const head = Buffer.concat([Buffer.from(type, "ascii"), data]);
-  const crc = Buffer.alloc(4);
-  crc.writeUInt32BE(crc32(head));
-  return Buffer.concat([len, head, crc]);
-}
-// 占位封面：仅用于跑通流程（真实封面需接封面 Skill 后替换）；产出的是合法 PNG 位图。
-export function makePlaceholderCover(width = 1200, height = 675) {
-  const raw = Buffer.alloc((width * 3 + 1) * height);
-  for (let y = 0; y < height; y++) {
-    const row = y * (width * 3 + 1);
-    raw[row] = 0;
-    for (let x = 0; x < width; x++) {
-      const g = y / height,
-        h = x / width;
-      const band = y > height * 0.72 && y < height * 0.8 ? 1 : 0;
-      const p = row + 1 + x * 3;
-      raw[p] = band ? 236 : Math.round(24 + 20 * g + 16 * h);
-      raw[p + 1] = band ? 232 : Math.round(64 + 46 * g + 22 * h);
-      raw[p + 2] = band ? 216 : Math.round(52 + 34 * g + 26 * h);
-    }
-  }
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(width, 0);
-  ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8;
-  ihdr[9] = 2;
-  return Buffer.concat([
-    Buffer.from("89504e470d0a1a0a", "hex"),
-    chunk("IHDR", ihdr),
-    chunk("IDAT", deflateSync(raw, { level: 9 })),
-    chunk("IEND", Buffer.alloc(0)),
-  ]);
-}
-
 export function prepareTask(
   s: Space,
   id: string,
@@ -132,7 +87,7 @@ export type ExecutorMeta = {
   raw: string;
 };
 
-// 写入产物、占位封面、log.md、result.json；返回产物清单
+// 写入产物、真实封面（横版主封面 + 竖版备用封面）、log.md、result.json；返回产物清单
 export function writeResult(
   s: Space,
   id: string,
@@ -140,12 +95,20 @@ export function writeResult(
   files: Deliverables,
   extra: Record<string, unknown> = {},
 ) {
-  const { task: t, state: _state } = job(s, id);
+  const { task: t } = job(s, id);
+  const w = work(s, t.work);
   const dir = folder(s, id);
   const out = join(dir, "out");
   for (const [name, body] of Object.entries(files))
     write(join(out, name), body.endsWith("\n") ? body : body + "\n", "utf8");
-  write(join(out, "封面.png"), makePlaceholderCover());
+  const covers = renderCoverSet(w.title);
+  write(join(out, "封面.png"), covers.main.buffer);
+  write(join(out, "封面竖版.png"), covers.vertical.buffer);
+  const coverSummary =
+    `主封面 ${covers.main.meta.label}（${covers.main.meta.width}×${covers.main.meta.height}，` +
+    `字号 ${covers.main.meta.fontSize}，${covers.main.meta.lines.length} 行）+ ` +
+    `竖版 ${covers.vertical.meta.label}（${covers.vertical.meta.width}×${covers.vertical.meta.height}）；` +
+    `PNG/尺寸/文字安全区检查全部通过`;
   const log = [
     `# 执行日志（${meta.label}）`,
     `- 时间：${new Date().toISOString()}`,
@@ -153,7 +116,7 @@ export function writeResult(
     `- sessionId：${meta.sessionId || "未知"}`,
     `- 耗时：${meta.durationMs} ms，退出码：${meta.exitCode ?? "未知"}`,
     `- 任务：${id}，作品：${t.work}，输入版本：${t.revision}，输入 hash：${t.inputHash}`,
-    `- 封面：占位图（适配层生成，仅跑通用，待真实封面 Skill 替换）`,
+    `- 封面：${coverSummary}`,
     "",
     "## 执行端返回原文",
     meta.raw,
@@ -169,9 +132,13 @@ export function writeResult(
       ok: true,
       sessionId: meta.sessionId || null,
       durationMs: meta.durationMs,
-      coverPlaceholder: true,
+      coverPlaceholder: false,
+      cover: {
+        main: covers.main.meta,
+        vertical: covers.vertical.meta,
+      },
       ...extra,
     }),
   );
-  return [...Object.keys(files), "封面.png"];
+  return [...Object.keys(files), "封面.png", "封面竖版.png"];
 }

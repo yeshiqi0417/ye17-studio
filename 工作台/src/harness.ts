@@ -28,7 +28,7 @@ export type HarnessRun = {
   sessionId: string | null;
   durationMs: number;
   files: string[];
-  coverPlaceholder: true;
+  coverPlaceholder: false;
   log: string;
 };
 
@@ -103,7 +103,7 @@ export function runHarnessTask(
     sessionId: fin.sessionId || null,
     durationMs,
     files: written,
-    coverPlaceholder: true,
+    coverPlaceholder: false,
     log: "",
   };
 }

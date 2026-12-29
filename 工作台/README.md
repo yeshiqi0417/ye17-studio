@@ -25,18 +25,18 @@ M0 只验证结构和本地规则。未测试真实上传、断电损坏、模�
 - 调用：`dsh.cmd --profile headless --patch executors/harness-patch.yml --permission-mode read-only --json -`，任务文本走 stdin，只回读 `final` 事件；不依赖退出码。
 - 权限：执行端只读，不写工作区；产物由本机适配层写入 `.local/tasks/<id>/out/`、`result.json`、`log.md`。
 - 外发前提：作品必须先调用 `authorizeExternal(s, workId, true)` 显式授权，否则拒绝启动执行端。
-- 封面：当前为适配层生成的 1200×675 占位 PNG，仅用于跑通流程；真实封面待接封面 Skill 后替换。
+- 封面：由 `src/cover.ts` 用固定模板真实渲染（`deep-green-16x9` 1200×675 主封面 + `cream-3x4` 1080×1440 竖版），输出成品 PNG，自动做标题换行、字号回退、文字安全区与尺寸/PNG 结构检查，检查不过直接报错。
 - 跑一条真实任务：`npm.cmd run harness:demo`（默认在系统临时目录建独立工作区，不碰个人工作区；可加 `--root <目录>` 指定位置）。演示只读取可公开的原稿文本，走完派单 → Harness 执行 → 采集成版本 → 待验收。
 - 相关环境变量：`YE17_DSH_BIN` 可覆盖 `dsh.cmd` 路径，`YE17_DSH_PATCH` 可覆盖补丁路径；`NODE_TLS_REJECT_UNAUTHORIZED` 在子进程环境中被移除。
 
 ## 真实执行器（WorkBuddy CLI）
 
-`src/workbuddy.ts` 是第二个真实执行器，共用 `src/executor.ts` 的提示词、交付校验、占位封面与回执逻辑：
+`src/workbuddy.ts` 是第二个真实执行器，共用 `src/executor.ts` 的提示词、交付校验、真实封面与回执逻辑：
 
 - 调用：用独立 Node 22 启动官方 CLI `@tencent-ai/codebuddy-code`，参数 `-p <任务> --tools "" --output-format json`；任务文本直接作为参数传入，清空宿主继承的 `CODEBUDDY_*` 环境变量，不携带外部凭据。
 - 回读：解析 stdout 的事件数组，取 `type === "result"` 项；认证失败和成功退出码都是 0，因此只认 `is_error === false` 且 `result` 非空，失败时报错会带上 stderr 片段（含未登录提示）。
 - 权限：`--tools ""` 禁用全部工具，只做纯文本生成；写文件仍由本机适配层完成。外发同样需要 `authorizeExternal`。
-- 封面：目前同样为占位 PNG。
+- 封面：与 Harness 共用 `cover.ts` 的真实模板封面。
 - 跑一条真实任务：`npm.cmd run workbuddy:demo`（可用 `--root <目录>` 指定位置）。前提是本机官方 CLI 已登录（配置页“授权登录”或终端 `/login`）；未登录时会直接报“尚未登录”。
 - 环境变量：`YE17_WB_NODE`、`YE17_WB_CLI` 可覆盖 Node 22 与 CLI 路径。
 
@@ -47,6 +47,6 @@ M0 只验证结构和本地规则。未测试真实上传、断电损坏、模�
 - 调用：`codex.exe exec --sandbox read-only --skip-git-repo-check -C <工作区> --color never --json -`，任务文本走 stdin；不依赖用户全局 `sandbox_mode`，始终显式只读。
 - 回读：解析 JSONL 事件流，`thread.started` 取 `thread_id`，`item.completed` 的 `agent_message` 取最终文本，`turn.completed` 表示结束；遇到 `turn.failed` / `error` 或缺少完成事件都视为失败（不按退出码判断）。
 - 权限：只读沙箱；写文件仍由本机适配层完成，外发同样需要 `authorizeExternal`。
-- 封面：目前同样为占位 PNG。
+- 封面：与 Harness 共用 `cover.ts` 的真实模板封面。
 - 跑一条真实任务：`npm.cmd run codex:demo`（可用 `--root <目录>` 指定）；本机 Codex 配额不足时会明确报错并保留原始错误信息。
 - 环境变量：`YE17_CODEX_BIN` 可覆盖 Codex 可执行文件路径。

@@ -16,5 +16,8 @@
     "node-win-x64": "24.14.0",
     "prettier": "3.5.3",
     "typescript": "5.9.3"
+  },
+  "dependencies": {
+    "@resvg/resvg-js": "^2.6.2"
   }
 }
